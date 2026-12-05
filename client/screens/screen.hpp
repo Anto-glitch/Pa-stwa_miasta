@@ -19,6 +19,11 @@ enum class GameState {
 
 constexpr sf::Color FONTCOLOR(0xd2, 0xc9, 0xa5);
 
+struct PlayerAnswers {
+  std::string nickname;
+  std::vector<std::string> answers;
+};
+
 struct AppContext {
   sf::RenderWindow &window;
   sf::Font &font;
@@ -29,6 +34,8 @@ struct AppContext {
   char gameLetter = '\0';
   std::string currentPrompt;
   std::vector<std::string> playerNicknames;
+  std::vector<PlayerAnswers> allAnswers;
+  bool answersReceived = false;
   bool timerStarted = false;
   std::chrono::steady_clock::time_point timerStartTime{};
 };

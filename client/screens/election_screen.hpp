@@ -1,9 +1,66 @@
 #pragma once
 
+#include "generate_sprite.hpp"
 #include "screen.hpp"
 
+#include <SFML/Graphics.hpp>
+#include <memory>
+#include <optional>
+#include <vector>
+
 class ElectionScreen : public Screen {
+private:
+  enum class VoteChoice {
+    NONE,
+    LIKE,
+    DISLIKE,
+  };
+
+  struct AnswerRow {
+    sf::Text categoryText;
+    sf::Text answerText;
+    sf::Sprite likeSprite;
+    sf::Sprite dislikeSprite;
+    float baseY = 0.f;
+    VoteChoice vote = VoteChoice::NONE;
+  };
+
+  struct PlayerBlock {
+    sf::Text nicknameText;
+    float headerBaseY = 0.f;
+    std::vector<AnswerRow> rows;
+    sf::RectangleShape divider;
+    float dividerBaseY = 0.f;
+    bool hasDivider = false;
+  };
+
+  const sf::Font &font;
+  std::unique_ptr<sf::Texture> backgroundTexture;
+  std::optional<sf::Sprite> backgroundSprite;
+  std::unique_ptr<sf::Texture> likeTexture;
+  std::unique_ptr<sf::Texture> dislikeTexture;
+
+  sf::RectangleShape verticalDivider;
+  std::vector<PlayerBlock> playerBlocks;
+
+  float scrollOffset = 0.f;
+  float maxScroll = 0.f;
+  bool answersBuilt = false;
+  bool loaded = false;
+
+  void rebuildLayout(const AppContext &ctx);
+  void applyScrollPositions();
+  void updateVoteVisuals(AnswerRow &row);
+
 public:
+  explicit ElectionScreen(const sf::Font &font);
+
+  bool isLoaded() const override { return loaded; }
+  void onEnter(AppContext &ctx) override;
   void handleEvent(const sf::Event &event, AppContext &ctx) override;
+  void update(AppContext &ctx) override;
   void draw(sf::RenderWindow &window) override;
+
+  std::vector<const sf::Sprite *>
+  getActiveButtons(const AppContext &ctx) const override;
 };

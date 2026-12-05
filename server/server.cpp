@@ -180,8 +180,29 @@ int main(void) {
         !gameState.players.empty() &&
         all_of(gameState.players.begin(), gameState.players.end(),
                [](const Player &player) { return player.answersSubmitted; })) {
+      lock_guard<mutex> msgLock(message_mutex);
       display_answers(messages);
-     
+
+      // Przeslanie wszystkich odpowiedzi do kazdego gracza
+      for (const Player &player : gameState.players) {
+        write_to_socket(player.socket_id, "ANSWERS_START\n");
+        for (const vector<string> &entry : messages) {
+          if (entry.empty()) {
+            continue;
+          }
+          string payload = "ANSWER ";
+          for (size_t i = 0; i < entry.size(); ++i) {
+            if (i > 0) {
+              payload += '|';
+            }
+            payload += entry[i];
+          }
+          payload += '\n';
+          write_to_socket(player.socket_id, payload);
+        }
+        write_to_socket(player.socket_id, "ANSWERS_END\n");
+      }
+
      //there i close evertyhing but it until we do not add the rest of the logic
       messages.clear();
       for (const Player &player : gameState.players) {
