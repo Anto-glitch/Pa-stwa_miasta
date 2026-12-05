@@ -1,5 +1,6 @@
 #include "socket_message.hpp"
 
+#include <cerrno>
 #include <cstdio>
 #include <sys/socket.h>
 #include <unistd.h>
@@ -13,11 +14,14 @@ ssize_t read_from_socket(int socket, char* message, std::size_t message_max_size
     else {flags = 0;}
     const ssize_t bytes_read = recv(socket, message, message_max_size, flags);
     if (bytes_read == -1) {
+        if ((flags & MSG_DONTWAIT) && (errno == EAGAIN || errno == EWOULDBLOCK)) {
+            return -2;
+        }
         perror("Read failed");
-        return false;
+        return -1;
     }
     if (bytes_read == 0) {
-        return false;
+        return 0;
     }
     return bytes_read;
 }

@@ -53,6 +53,11 @@ int main(void) {
   int lastPrintedSecond = -1;
   constexpr int COUNTDOWN_SECONDS = 5;
 
+  bool isGameTimerActive = false;
+  chrono::steady_clock::time_point gameTimerStart;
+  int lastPrintedGameSecond = -1;
+  constexpr int GAME_TIMER_SECONDS = 30;
+
   while (true) {
 
     int poll_result = poll(pfds, 1, 100);
@@ -122,23 +127,54 @@ int main(void) {
       continue;
     }
     if (gameState.roundState == RoundState::GAME &&
-        !gameState.players.empty() &&
-        any_of(gameState.players.begin(), gameState.players.end(),
-               [](const Player &player) { return player.answersSubmitted; })) {
-      gameState.timerStarted = true;
-      for (Player &player : gameState.players) {
-        if (player.gameStarted && !player.timeNotified) {
-          write_to_socket(player.socket_id, "TIME\n");
-          player.timeNotified = true;
+        !gameState.players.empty()) {
+      const bool allSubmitted = all_of(
+          gameState.players.begin(), gameState.players.end(),
+          [](const Player &player) { return player.answersSubmitted; });
+      const bool anySubmitted = any_of(
+          gameState.players.begin(), gameState.players.end(),
+          [](const Player &player) { return player.answersSubmitted; });
+
+      if (allSubmitted) {
+        gameState.roundState = RoundState::VOTING;
+        gameState.timerStarted = false;
+        isGameTimerActive = false;
+        lastPrintedGameSecond = -1;
+      } else if (anySubmitted) {
+        if (!isGameTimerActive) {
+          isGameTimerActive = true;
+          gameState.timerStarted = true;
+          gameTimerStart = chrono::steady_clock::now();
+          lastPrintedGameSecond = GAME_TIMER_SECONDS + 1;
+          cout << "Pierwszy gracz zakonczyl! Pozostalo 30 sekund..." << endl;
+        }
+
+        for (Player &player : gameState.players) {
+          if (player.gameStarted && !player.timeNotified &&
+              !player.answersSubmitted) {
+            write_to_socket(player.socket_id, "TIME\n");
+            player.timeNotified = true;
+          }
+        }
+
+        const auto elapsed = chrono::duration_cast<chrono::seconds>(
+                                 chrono::steady_clock::now() - gameTimerStart)
+                                 .count();
+        const int remaining = GAME_TIMER_SECONDS - static_cast<int>(elapsed);
+
+        if (remaining > 0) {
+          if (remaining < lastPrintedGameSecond) {
+            cout << remaining << "..." << endl;
+            lastPrintedGameSecond = remaining;
+          }
+        } else {
+          cout << "Czas minal! Przejscie do glosowania." << endl;
+          gameState.roundState = RoundState::VOTING;
+          gameState.timerStarted = false;
+          isGameTimerActive = false;
+          lastPrintedGameSecond = -1;
         }
       }
-
-      thread counter([] { counting_down(30); });
-      lock.unlock();
-      counter.join();
-      lock.lock();
-
-      gameState.roundState = RoundState::VOTING;
     }
     if (gameState.roundState == RoundState::VOTING &&
         !gameState.players.empty() &&
@@ -152,6 +188,10 @@ int main(void) {
         close_socket(player.socket_id);
       }
       gameState.players.clear();
+      gameState.roundState = RoundState::WAITING_FOR_PLAYERS;
+      gameState.timerStarted = false;
+      isGameTimerActive = false;
+      lastPrintedGameSecond = -1;
     }
   }
   close_socket(serverId);

@@ -18,9 +18,12 @@ private:
   sf::Text letterAnnouncementText;
   sf::Text letterText;
   sf::Text promptText;
+  sf::Text timerText;
 
   char displayedLetter = '\0';
   std::string displayedPrompt;
+  bool showTimer = false;
+  int lastDisplayedSeconds = -1;
   bool loaded = false;
 
   void syncTexts(const AppContext &ctx);

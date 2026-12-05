@@ -1,6 +1,8 @@
 #include "answer_handler.hpp"
 
+#include <cstdio>
 #include <iostream>
+#include <poll.h>
 
 #include "../io/read_line.hpp"
 #include "../../systems/socket_message.hpp"
@@ -21,15 +23,39 @@ std::vector<std::string> collectAnswers(
     return answers;
   }
 
+  pollfd pollDescriptor{clientId, POLLIN, 0};
+  bool promptSent = false;
+
   while (categoryIndex < categories.size()) {
     if (votingStarted()) {
       break;
     }
 
-    const std::string prompt =
-        "Podaj " + categories[categoryIndex] +
-        " (kazde zatwierdz enterem):\n";
-    write_to_socket(clientId, prompt);
+    if (!promptSent) {
+      const std::string prompt =
+          "Podaj " + categories[categoryIndex] +
+          " (kazde zatwierdz enterem):\n";
+      write_to_socket(clientId, prompt);
+      promptSent = true;
+    }
+
+    if (accumulatedText.find('\n') == std::string::npos) {
+      pollDescriptor.revents = 0;
+      const int pollResult = poll(&pollDescriptor, 1, 100);
+      if (pollResult < 0) {
+        perror("Poll failed");
+        break;
+      }
+      if (pollResult == 0) {
+        continue;
+      }
+      if (pollDescriptor.revents & (POLLHUP | POLLERR | POLLNVAL)) {
+        break;
+      }
+      if (!(pollDescriptor.revents & POLLIN)) {
+        continue;
+      }
+    }
 
     std::string line;
     const ReadStatus status =
@@ -47,13 +73,16 @@ std::vector<std::string> collectAnswers(
 
     line = capitalize(line);
     if (line.empty() || line[0] != randomLetter) {
+      promptSent = false;
       continue;
     }
 
     answers.push_back(line);
     ++categoryIndex;
+    promptSent = false;
   }
-  write_to_socket(clientId,"RESULTS");
+
+  write_to_socket(clientId, "RESULTS\n");
   return answers;
 }
 
