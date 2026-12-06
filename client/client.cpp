@@ -118,6 +118,7 @@ int main() {
 
       syncScreenTransition();
       getActiveScreen(currentState)->handleServerMessage(serverMsg, ctx);
+      syncScreenTransition();
     }
 
     // 2. Obsluga zdarzen okna i aktywnego ekranu
