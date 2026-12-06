@@ -4,6 +4,7 @@
 #include "common/textbox.h"
 
 #include <SFML/Graphics.hpp>
+#include <chrono>
 #include <string>
 #include <vector>
 
@@ -28,6 +29,8 @@ struct AppContext {
   char gameLetter = '\0';
   std::string currentPrompt;
   std::vector<std::string> playerNicknames;
+  bool timerStarted = false;
+  std::chrono::steady_clock::time_point timerStartTime{};
 };
 
 class Screen {

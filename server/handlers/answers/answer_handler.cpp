@@ -1,6 +1,8 @@
 #include "answer_handler.hpp"
 
+#include <cstdio>
 #include <iostream>
+#include <poll.h>
 
 #include "../io/read_line.hpp"
 #include "../../systems/socket_message.hpp"
@@ -8,31 +10,79 @@
 
 std::vector<std::string> collectAnswers(
     int clientId, std::string &accumulatedText, char randomLetter,
-    const std::vector<std::string> &categories) {
+    const std::vector<std::string> &categories, Gamestate &gameState) {
   std::vector<std::string> answers;
   std::size_t categoryIndex = 0;
 
+  const auto votingStarted = [&gameState] {
+    std::lock_guard<std::mutex> lock(gameState.m);
+    return gameState.roundState == RoundState::VOTING;
+  };
+
+  if (categories.empty()) {
+    return answers;
+  }
+
+  pollfd pollDescriptor{clientId, POLLIN, 0};
+  bool promptSent = false;
+
   while (categoryIndex < categories.size()) {
-    const std::string prompt =
-        "Podaj " + categories[categoryIndex] + " (kazde zatwierdz enterem):\n";
-    write_to_socket(clientId, prompt);
+    if (votingStarted()) {
+      break;
+    }
+
+    if (!promptSent) {
+      const std::string prompt =
+          "Podaj " + categories[categoryIndex] +
+          " (kazde zatwierdz enterem):\n";
+      write_to_socket(clientId, prompt);
+      promptSent = true;
+    }
+
+    if (accumulatedText.find('\n') == std::string::npos) {
+      pollDescriptor.revents = 0;
+      const int pollResult = poll(&pollDescriptor, 1, 100);
+      if (pollResult < 0) {
+        perror("Poll failed");
+        break;
+      }
+      if (pollResult == 0) {
+        continue;
+      }
+      if (pollDescriptor.revents & (POLLHUP | POLLERR | POLLNVAL)) {
+        break;
+      }
+      if (!(pollDescriptor.revents & POLLIN)) {
+        continue;
+      }
+    }
 
     std::string line;
-    if (readLineFromSocket(clientId, accumulatedText, line) !=
-            ReadStatus::SUCCESS ||
-        line == "EXIT") {
+    const ReadStatus status =
+        readLineFromSocket(clientId, accumulatedText, line, 1);
+    if (status == ReadStatus::ERROR ||
+        (status == ReadStatus::SUCCESS && line == "EXIT")) {
+      break;
+    }
+    if (status != ReadStatus::SUCCESS) {
+      continue;
+    }
+    if (votingStarted()) {
       break;
     }
 
     line = capitalize(line);
     if (line.empty() || line[0] != randomLetter) {
+      promptSent = false;
       continue;
     }
 
     answers.push_back(line);
     ++categoryIndex;
+    promptSent = false;
   }
 
+  write_to_socket(clientId, "RESULTS\n");
   return answers;
 }
 

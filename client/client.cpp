@@ -13,6 +13,7 @@
 
 #include <SFML/Graphics.hpp>
 #include <SFML/Window.hpp>
+#include <chrono>
 #include <iostream>
 #include <map>
 #include <memory>
@@ -100,10 +101,15 @@ int main() {
     while (netClient.pollMessage(serverMsg)) {
       std::cout << "Odebrano z serwera: " << serverMsg << std::endl;
 
-      if (serverMsg == "EXIT") {
+      if (serverMsg == "EXIT" || serverMsg == "RESULTS") {
+        ctx.timerStarted = false;
         currentState = GameState::RESULTS;
       } else if (serverMsg == "START") {
+        ctx.timerStarted = false;
         currentState = GameState::GAME;
+      } else if (serverMsg == "TIME") {
+        ctx.timerStarted = true;
+        ctx.timerStartTime = std::chrono::steady_clock::now();
       } else if (serverMsg.rfind("LETTER ", 0) == 0 && serverMsg.size() == 8) {
         ctx.gameLetter = serverMsg.back();
       } else {
@@ -131,6 +137,7 @@ int main() {
               ctx.playerNicknames.clear();
               ctx.gameLetter = '\0';
               ctx.currentPrompt.clear();
+              ctx.timerStarted = false;
               syncScreenTransition();
             }
             continue;

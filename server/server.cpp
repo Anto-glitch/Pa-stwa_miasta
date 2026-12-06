@@ -16,7 +16,6 @@
 #include <thread>
 #include <unistd.h>
 #include <vector>
-#include <condition_variable>
 #include <algorithm>
 #include <chrono>
 #include <poll.h>
@@ -34,8 +33,9 @@ int main(void) {
   }
 
   Gamestate gameState;
-  gameState.gameStarted = false;
+  gameState.roundState = RoundState::WAITING_FOR_PLAYERS;
   gameState.random_letter = '\0';
+  gameState.timerStarted = false;
 
   gameState.players = vector<Player>();
 
@@ -52,6 +52,11 @@ int main(void) {
   chrono::steady_clock::time_point countdownStart;
   int lastPrintedSecond = -1;
   constexpr int COUNTDOWN_SECONDS = 5;
+
+  bool isGameTimerActive = false;
+  chrono::steady_clock::time_point gameTimerStart;
+  int lastPrintedGameSecond = -1;
+  constexpr int GAME_TIMER_SECONDS = 30;
 
   while (true) {
 
@@ -70,9 +75,12 @@ int main(void) {
     thread t1(handleClient, clientId, ref(messages), ref(message_mutex),
               ref(gameState), categories);
     t1.detach();
-    }  
-    lock_guard<mutex> lock(gameState.m);
-    if (!gameState.gameStarted) {
+    } 
+    
+    //WAITING ROOM WITH COUNTING READY PLAYERS 
+    //TODO PUT ALL THIS INTO SEPARATE FUNCT
+    unique_lock<mutex> lock(gameState.m);
+    if (gameState.roundState == RoundState::WAITING_FOR_PLAYERS) {
       const size_t totalPlayers = gameState.players.size();
       const size_t readyPlayers = static_cast<size_t>(
           count_if(gameState.players.begin(), gameState.players.end(),
@@ -106,7 +114,7 @@ int main(void) {
           gameState.random_letter = next_letter;
           cout << "Wylosowana litera: " << gameState.random_letter << endl;
           cout << "Gra rozpoczeta!" << endl;
-          gameState.gameStarted = true;
+          gameState.roundState = RoundState::GAME;
           isCountingDown = false;
           lastPrintedSecond = -1;
         }
@@ -118,13 +126,73 @@ int main(void) {
       }
       continue;
     }
-    if(gameState.gameStarted && gameState.players.empty()){
-      display_answers(messages);
-      messages.clear();
-      gameState.gameStarted = false;
-    }
+    if (gameState.roundState == RoundState::GAME &&
+        !gameState.players.empty()) {
+      const bool allSubmitted = all_of(
+          gameState.players.begin(), gameState.players.end(),
+          [](const Player &player) { return player.answersSubmitted; });
+      const bool anySubmitted = any_of(
+          gameState.players.begin(), gameState.players.end(),
+          [](const Player &player) { return player.answersSubmitted; });
 
-    
+      if (allSubmitted) {
+        gameState.roundState = RoundState::VOTING;
+        gameState.timerStarted = false;
+        isGameTimerActive = false;
+        lastPrintedGameSecond = -1;
+      } else if (anySubmitted) {
+        if (!isGameTimerActive) {
+          isGameTimerActive = true;
+          gameState.timerStarted = true;
+          gameTimerStart = chrono::steady_clock::now();
+          lastPrintedGameSecond = GAME_TIMER_SECONDS + 1;
+          cout << "Pierwszy gracz zakonczyl! Pozostalo 30 sekund..." << endl;
+        }
+
+        for (Player &player : gameState.players) {
+          if (player.gameStarted && !player.timeNotified &&
+              !player.answersSubmitted) {
+            write_to_socket(player.socket_id, "TIME\n");
+            player.timeNotified = true;
+          }
+        }
+
+        const auto elapsed = chrono::duration_cast<chrono::seconds>(
+                                 chrono::steady_clock::now() - gameTimerStart)
+                                 .count();
+        const int remaining = GAME_TIMER_SECONDS - static_cast<int>(elapsed);
+
+        if (remaining > 0) {
+          if (remaining < lastPrintedGameSecond) {
+            cout << remaining << "..." << endl;
+            lastPrintedGameSecond = remaining;
+          }
+        } else {
+          cout << "Czas minal! Przejscie do glosowania." << endl;
+          gameState.roundState = RoundState::VOTING;
+          gameState.timerStarted = false;
+          isGameTimerActive = false;
+          lastPrintedGameSecond = -1;
+        }
+      }
+    }
+    if (gameState.roundState == RoundState::VOTING &&
+        !gameState.players.empty() &&
+        all_of(gameState.players.begin(), gameState.players.end(),
+               [](const Player &player) { return player.answersSubmitted; })) {
+      display_answers(messages);
+     
+     //there i close evertyhing but it until we do not add the rest of the logic
+      messages.clear();
+      for (const Player &player : gameState.players) {
+        close_socket(player.socket_id);
+      }
+      gameState.players.clear();
+      gameState.roundState = RoundState::WAITING_FOR_PLAYERS;
+      gameState.timerStarted = false;
+      isGameTimerActive = false;
+      lastPrintedGameSecond = -1;
+    }
   }
   close_socket(serverId);
 

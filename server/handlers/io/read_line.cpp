@@ -18,8 +18,11 @@ ReadStatus readLineFromSocket(int clientId, std::string &accumulatedText,
 
     const ssize_t bytesRead =
         read_from_socket(clientId, buffer, sizeof(buffer) - 1, flags);
+    if (bytesRead == -2) {
+      return ReadStatus::PARTIAL;
+    }
     if (bytesRead <= 0) {
-      return flags == 1 ? ReadStatus::PARTIAL : ReadStatus::ERROR;
+      return ReadStatus::ERROR;
     }
 
     accumulatedText.append(buffer, bytesRead);
