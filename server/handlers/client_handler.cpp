@@ -1,20 +1,23 @@
 #include "client_handler.hpp"
 
-#include <thread>
-#include<chrono>
 #include <algorithm>
+#include <chrono>
+#include <poll.h>
+#include <thread>
 
+#include "../systems/server_connection.hpp"
+#include "../systems/socket_message.hpp"
 #include "answers/answer_handler.hpp"
 #include "io/read_line.hpp"
 #include "players/player_registry.hpp"
+#include "voting/voting_handler.hpp"
 #include "waiting_room/waiting_room.hpp"
-#include "../systems/server_connection.hpp"
-#include "../systems/socket_message.hpp"
 
 using namespace std;
 
 void handleClient(int clientId, vector<vector<string>> &messages,
-                  mutex &message_mutex, Gamestate &gameState,
+                  mutex &message_mutex, map<string, vector<int>> &voteScores,
+                  mutex &vote_mutex, Gamestate &gameState,
                   vector<string> categories) {
   write_to_socket(clientId, "CHECK\n");
 
@@ -69,7 +72,7 @@ void handleClient(int clientId, vector<vector<string>> &messages,
     lock_guard<mutex> lock(gameState.m);
     for (Player &player : gameState.players) {
       if (player.socket_id == clientId) {
-        player.answerTime = elapsed_seconds.count(); 
+        player.answerTime = elapsed_seconds.count();
         break;
       }
     }
@@ -81,6 +84,45 @@ void handleClient(int clientId, vector<vector<string>> &messages,
     for (Player &player : gameState.players) {
       if (player.socket_id == clientId) {
         player.answersSubmitted = true;
+        break;
+      }
+    }
+  }
+
+  // Czekaj az serwer rozesle wszystkie odpowiedzi do glosowania
+  pollfd waitPoll{clientId, POLLIN, 0};
+  bool clientDisconnected = false;
+  while (true) {
+    bool readyForVotes = false;
+    {
+      lock_guard<mutex> lock(gameState.m);
+      if (gameState.roundState == RoundState::VOTING && gameState.answersSent) {
+        readyForVotes = true;
+      } else if (gameState.roundState == RoundState::WAITING_FOR_PLAYERS) {
+        return;
+      }
+    }
+    if (readyForVotes) {
+      break;
+    }
+
+    waitPoll.revents = 0;
+    const int pollResult = poll(&waitPoll, 1, 50);
+    if (pollResult < 0 || (waitPoll.revents & (POLLHUP | POLLERR | POLLNVAL))) {
+      clientDisconnected = true;
+      break;
+    }
+  }
+
+  if (!clientDisconnected) {
+    collectVotes(clientId, accumulated_text, gameState, voteScores, vote_mutex);
+  }
+
+  {
+    lock_guard<mutex> lock(gameState.m);
+    for (Player &player : gameState.players) {
+      if (player.socket_id == clientId) {
+        player.votesSubmitted = true;
         break;
       }
     }

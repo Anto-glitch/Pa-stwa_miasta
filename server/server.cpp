@@ -2,6 +2,7 @@
 #include "systems/server_connection.hpp"
 #include "systems/socket_message.hpp"
 #include "handlers/client_handler.hpp"
+#include "handlers/voting/voting_handler.hpp"
 
 
 #include <cstddef>
@@ -36,11 +37,15 @@ int main(void) {
   gameState.roundState = RoundState::WAITING_FOR_PLAYERS;
   gameState.random_letter = '\0';
   gameState.timerStarted = false;
+  gameState.answersSent = false;
 
   gameState.players = vector<Player>();
 
   vector<vector<string>> messages;
   mutex message_mutex;
+
+  VoteMap voteScores;
+  mutex vote_mutex;
 
   vector<int> clientIds;
 
@@ -73,7 +78,7 @@ int main(void) {
     }
     clientIds.push_back(clientId);
     thread t1(handleClient, clientId, ref(messages), ref(message_mutex),
-              ref(gameState), categories);
+              ref(voteScores), ref(vote_mutex), ref(gameState), categories);
     t1.detach();
     } 
     
@@ -177,42 +182,67 @@ int main(void) {
       }
     }
     if (gameState.roundState == RoundState::VOTING &&
-        !gameState.players.empty() &&
-        all_of(gameState.players.begin(), gameState.players.end(),
-               [](const Player &player) { return player.answersSubmitted; })) {
-      lock_guard<mutex> msgLock(message_mutex);
-      display_answers(messages);
+        !gameState.players.empty()) {
+      const bool allAnswersSubmitted = all_of(
+          gameState.players.begin(), gameState.players.end(),
+          [](const Player &player) { return player.answersSubmitted; });
 
-      // Przeslanie wszystkich odpowiedzi do kazdego gracza
-      for (const Player &player : gameState.players) {
-        write_to_socket(player.socket_id, "ANSWERS_START\n");
-        for (const vector<string> &entry : messages) {
-          if (entry.empty()) {
-            continue;
-          }
-          string payload = "ANSWER ";
-          for (size_t i = 0; i < entry.size(); ++i) {
-            if (i > 0) {
-              payload += '|';
+      // 1. Rozeslanie odpowiedzi do wszystkich graczy (jednorazowo)
+      if (!gameState.answersSent && allAnswersSubmitted) {
+        lock_guard<mutex> msgLock(message_mutex);
+        lock_guard<mutex> voteLock(vote_mutex);
+        voteScores.clear();
+        display_answers(messages);
+
+        for (const Player &player : gameState.players) {
+          write_to_socket(player.socket_id, "ANSWERS_START\n");
+          for (const vector<string> &entry : messages) {
+            if (entry.empty()) {
+              continue;
             }
-            payload += entry[i];
+            string payload = "ANSWER ";
+            for (size_t i = 0; i < entry.size(); ++i) {
+              if (i > 0) {
+                payload += '|';
+              }
+              payload += entry[i];
+            }
+            payload += '\n';
+            write_to_socket(player.socket_id, payload);
           }
-          payload += '\n';
-          write_to_socket(player.socket_id, payload);
+          write_to_socket(player.socket_id, "ANSWERS_END\n");
         }
-        write_to_socket(player.socket_id, "ANSWERS_END\n");
+        gameState.answersSent = true;
+        cout << "Wyslano odpowiedzi do glosowania. Oczekiwanie na oceny graczy..."
+             << endl;
       }
 
-     //there i close evertyhing but it until we do not add the rest of the logic
-      messages.clear();
-      for (const Player &player : gameState.players) {
-        close_socket(player.socket_id);
+      // 2. Po zebraniu glosow od wszystkich graczy: oblicz ranking i zakoncz runde
+      const bool allVotesSubmitted = all_of(
+          gameState.players.begin(), gameState.players.end(),
+          [](const Player &player) { return player.votesSubmitted; });
+
+      if (gameState.answersSent && allVotesSubmitted) {
+        {
+          lock_guard<mutex> msgLock(message_mutex);
+          lock_guard<mutex> voteLock(vote_mutex);
+          calculateAndDisplayRanking(messages, voteScores, gameState.players,
+                                     categories);
+          messages.clear();
+          voteScores.clear();
+        }
+
+        for (const Player &player : gameState.players) {
+          write_to_socket(player.socket_id, "RESULTS\n");
+          close_socket(player.socket_id);
+        }
+        gameState.players.clear();
+        gameState.roundState = RoundState::WAITING_FOR_PLAYERS;
+        gameState.timerStarted = false;
+        gameState.answersSent = false;
+        isGameTimerActive = false;
+        lastPrintedGameSecond = -1;
       }
-      gameState.players.clear();
-      gameState.roundState = RoundState::WAITING_FOR_PLAYERS;
-      gameState.timerStarted = false;
-      isGameTimerActive = false;
-      lastPrintedGameSecond = -1;
     }
   }
   close_socket(serverId);
