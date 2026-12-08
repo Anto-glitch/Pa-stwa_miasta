@@ -33,6 +33,7 @@ struct AppContext {
 
   char gameLetter = '\0';
   std::string currentPrompt;
+  std::vector<std::string> categories;
   std::vector<std::string> playerNicknames;
   std::vector<PlayerAnswers> allAnswers;
   bool answersReceived = false;

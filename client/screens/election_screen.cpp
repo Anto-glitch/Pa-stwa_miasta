@@ -3,6 +3,7 @@
 #include "common/text.hpp"
 
 #include <algorithm>
+#include <cctype>
 #include <iostream>
 #include <string>
 
@@ -15,6 +16,19 @@ constexpr float SUBMIT_HEIGHT = 70.f;
 constexpr float SUBMIT_X = (800.f - SUBMIT_WIDTH) / 2.f;
 constexpr sf::Color TEXT_COLOR(0x4a, 0x3f, 0x45);
 constexpr sf::Color DIVIDER_COLOR(0x9a, 0x89, 0x70, 190);
+
+std::string formatCategoryName(std::string name) {
+  if (name.empty()) {
+    return name;
+  }
+  name[0] = static_cast<char>(
+      std::toupper(static_cast<unsigned char>(name[0])));
+  for (std::size_t i = 1; i < name.size(); ++i) {
+    name[i] = static_cast<char>(
+        std::tolower(static_cast<unsigned char>(name[i])));
+  }
+  return name;
+}
 } // namespace
 
 ElectionScreen::ElectionScreen(const sf::Font &font)
@@ -90,9 +104,6 @@ void ElectionScreen::sendVotes(AppContext &ctx) {
 }
 
 void ElectionScreen::rebuildLayout(const AppContext &ctx) {
-  static const std::vector<std::string> categoryNames = {
-      "Imie", "Nazwisko", "Miasto", "Roslina"};
-
   playerBlocks.clear();
   scrollOffset = 0.f;
   votesSubmitted = false;
@@ -131,8 +142,8 @@ void ElectionScreen::rebuildLayout(const AppContext &ctx) {
     const std::size_t rowCount = playerData.answers.size();
     for (std::size_t c = 0; c < rowCount; ++c) {
       const std::string categoryLabel =
-          (c < categoryNames.size() ? categoryNames[c]
-                                    : "Kategoria " + std::to_string(c + 1)) +
+          (c < ctx.categories.size() ? formatCategoryName(ctx.categories[c])
+                                     : "Kategoria " + std::to_string(c + 1)) +
           ":";
       const std::string answerLabel =
           !playerData.answers[c].empty() ? playerData.answers[c] : "-";
