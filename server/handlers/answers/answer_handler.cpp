@@ -3,6 +3,7 @@
 #include <cstdio>
 #include <iostream>
 #include <poll.h>
+#include <algorithm>
 
 #include "../io/read_line.hpp"
 #include "../../systems/socket_message.hpp"
@@ -50,7 +51,8 @@ std::vector<std::string> collectAnswers(
         continue;
       }
       if (pollDescriptor.revents & (POLLHUP | POLLERR | POLLNVAL)) {
-        break;
+        playerLeftGame(clientId, gameState);
+        return answers;
       }
       if (!(pollDescriptor.revents & POLLIN)) {
         continue;
@@ -61,7 +63,7 @@ std::vector<std::string> collectAnswers(
     const ReadStatus status =
         readLineFromSocket(clientId, accumulatedText, line, 1);
     if (status == ReadStatus::ERROR ||
-        (status == ReadStatus::SUCCESS && line == "EXIT")) {
+        (status != ReadStatus::SUCCESS)) {
       break;
     }
     if (status != ReadStatus::SUCCESS) {
@@ -85,6 +87,16 @@ std::vector<std::string> collectAnswers(
   write_to_socket(clientId, "RESULTS\n");
   return answers;
 }
+
+void playerLeftGame(int clientId, Gamestate &gameState) {
+  std::lock_guard<std::mutex> lock(gameState.m);
+      gameState.players.erase(
+          std::remove_if(gameState.players.begin(), gameState.players.end(),
+                         [clientId](const Player &player) {
+                           return player.socket_id == clientId;
+                         }),
+          gameState.players.end());
+  }
 
 void saveAnswers(std::vector<std::string> answers, const std::string &nickname,
                  std::vector<std::vector<std::string>> &messages,

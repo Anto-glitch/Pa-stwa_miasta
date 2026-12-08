@@ -100,7 +100,7 @@ int main() {
     // 1. Odbior wiadomosci z serwera
     while (netClient.pollMessage(serverMsg)) {
       std::cout << "Odebrano z serwera: " << serverMsg << std::endl;
-
+      //trzeba przemyślec co się dzieje po tym jak zawodnik wychodzi z gry
       if (serverMsg == "EXIT" || serverMsg == "RESULTS") {
         ctx.timerStarted = false;
         currentState = GameState::RESULTS;

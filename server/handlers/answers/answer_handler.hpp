@@ -13,3 +13,4 @@ std::vector<std::string> collectAnswers(
 void saveAnswers(std::vector<std::string> answers, const std::string &nickname,
                  std::vector<std::vector<std::string>> &messages,
                  std::mutex &messageMutex);
+void playerLeftGame(int clientId, Gamestate &gameState)
