@@ -107,9 +107,19 @@ int main() {
         currentState = GameState::RESULTS;
       } else if (serverMsg == "START") {
         ctx.timerStarted = false;
+        ctx.categories.clear();
         ctx.allAnswers.clear();
         ctx.answersReceived = false;
         currentState = GameState::GAME;
+      } else if (serverMsg.rfind("CATEGORIES ", 0) == 0) {
+        ctx.categories.clear();
+        std::stringstream ss(serverMsg.substr(11));
+        std::string token;
+        while (std::getline(ss, token, '|')) {
+          if (!token.empty()) {
+            ctx.categories.push_back(token);
+          }
+        }
       } else if (serverMsg == "TIME") {
         ctx.timerStarted = true;
         ctx.timerStartTime = std::chrono::steady_clock::now();
@@ -142,6 +152,7 @@ int main() {
         ctx.gameLetter = serverMsg.back();
       } else {
         ctx.currentPrompt = serverMsg;
+        
       }
 
       syncScreenTransition();
@@ -163,6 +174,7 @@ int main() {
             if (currentState != GameState::START_SCREEN) {
               currentState = GameState::START_SCREEN;
               ctx.playerNicknames.clear();
+              ctx.categories.clear();
               ctx.allAnswers.clear();
               ctx.answersReceived = false;
               ctx.gameLetter = '\0';
