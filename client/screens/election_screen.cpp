@@ -9,8 +9,11 @@
 
 namespace {
 constexpr float CONTENT_TOP = 95.f;
-constexpr float CONTENT_BOTTOM = 585.f;
-constexpr float BUTTON_SIZE = 32.f;
+constexpr float CONTENT_BOTTOM = 590.f;
+constexpr float BUTTON_SIZE = 30.f;
+constexpr float SUBMIT_WIDTH = 180.f;
+constexpr float SUBMIT_HEIGHT = 70.f;
+constexpr float SUBMIT_X = (800.f - SUBMIT_WIDTH) / 2.f;
 constexpr sf::Color TEXT_COLOR(0x4a, 0x3f, 0x45);
 constexpr sf::Color DIVIDER_COLOR(0x9a, 0x89, 0x70, 190);
 
@@ -31,7 +34,11 @@ std::string formatCategoryName(std::string name) {
 ElectionScreen::ElectionScreen(const sf::Font &font)
     : font(font), backgroundTexture(std::make_unique<sf::Texture>()),
       likeTexture(std::make_unique<sf::Texture>()),
-      dislikeTexture(std::make_unique<sf::Texture>()) {
+      dislikeTexture(std::make_unique<sf::Texture>()),
+      submitTexture(std::make_unique<sf::Texture>()),
+      submittedStatusText(createText(
+          "Glosy wyslane! Oczekiwanie na innych graczy...", font, 22,
+          TEXT_COLOR, {165.f, 520.f})) {
   backgroundSprite = generateImageSprite(
       *backgroundTexture, "../assets/graphics/election_background.png",
       {0.f, 0.f}, {800.f, 600.f});
@@ -48,11 +55,17 @@ ElectionScreen::ElectionScreen(const sf::Font &font)
     std::cerr << "Failed to load ../assets/graphics/dislike_button.png\n";
   }
 
-  verticalDivider.setSize({4.f, 470.f});
-  verticalDivider.setPosition({315.f, 105.f});
+  submitSprite = generateImageSprite(*submitTexture,
+                                     "../assets/graphics/button.png",
+                                     {SUBMIT_X, submitBaseY},
+                                     {SUBMIT_WIDTH, SUBMIT_HEIGHT});
+
+  verticalDivider.setSize({4.f, 400.f});
+  verticalDivider.setPosition({315.f, 100.f});
   verticalDivider.setFillColor(DIVIDER_COLOR);
 
-  loaded = backgroundSprite.has_value() && likeLoaded && dislikeLoaded;
+  loaded = backgroundSprite.has_value() && likeLoaded && dislikeLoaded &&
+           submitSprite.has_value();
 }
 
 void ElectionScreen::updateVoteVisuals(AnswerRow &row) {
@@ -72,9 +85,28 @@ void ElectionScreen::updateVoteVisuals(AnswerRow &row) {
   }
 }
 
+void ElectionScreen::sendVotes(AppContext &ctx) {
+  ctx.netClient.sendLine("VOTES_START");
+  for (const auto &block : playerBlocks) {
+    for (std::size_t c = 0; c < block.rows.size(); ++c) {
+      int delta = 0;
+      if (block.rows[c].vote == VoteChoice::LIKE) {
+        delta = 1;
+      } else if (block.rows[c].vote == VoteChoice::DISLIKE) {
+        delta = -1;
+      }
+      ctx.netClient.sendLine("VOTE " + block.nickname + "|" +
+                             std::to_string(c) + "|" + std::to_string(delta));
+    }
+  }
+  ctx.netClient.sendLine("VOTES_END");
+  votesSubmitted = true;
+}
+
 void ElectionScreen::rebuildLayout(const AppContext &ctx) {
   playerBlocks.clear();
   scrollOffset = 0.f;
+  votesSubmitted = false;
 
   const auto likeTexSize = likeTexture->getSize();
   const auto dislikeTexSize = dislikeTexture->getSize();
@@ -88,13 +120,14 @@ void ElectionScreen::rebuildLayout(const AppContext &ctx) {
       dislikeTexSize.y > 0 ? BUTTON_SIZE / static_cast<float>(dislikeTexSize.y)
                            : 1.f};
 
-  float currentY = 105.f;
+  float currentY = 100.f;
 
-  for (std::size_t p = 0; p < ctx.allAnswers.size(); ++p) {
-    const PlayerAnswers &playerData = ctx.allAnswers[p];
+  for (std::size_t answerIterator = 0; answerIterator < ctx.allAnswers.size(); ++answerIterator) {
+    const PlayerAnswers &playerData = ctx.allAnswers[answerIterator];
 
     PlayerBlock block{
-        createText(playerData.nickname + ":", font, 26, TEXT_COLOR,
+        playerData.nickname,
+        createText(playerData.nickname + ":", font, 25, TEXT_COLOR,
                    {75.f, currentY}),
         currentY,
         {},
@@ -104,17 +137,18 @@ void ElectionScreen::rebuildLayout(const AppContext &ctx) {
     };
     block.divider.setFillColor(DIVIDER_COLOR);
 
-    currentY += 40.f;
+    currentY += 36.f;
 
     const std::size_t rowCount = playerData.answers.size();
-    for (std::size_t c = 0; c < rowCount; ++c) {
+    for (std::size_t rowNumber = 0; rowNumber < rowCount; ++rowNumber) {
       const std::string categoryLabel =
-          (c < ctx.categories.size() ? formatCategoryName(ctx.categories[c])
-                                     : "Kategoria " + std::to_string(c + 1)) +
+          (rowNumber < ctx.categories.size() ? formatCategoryName(ctx.categories[rowNumber])
+                                     : "Kategoria " + std::to_string(rowNumber + 1)) +
           ":";
       const std::string answerLabel =
-          (c < playerData.answers.size() && !playerData.answers[c].empty())
-              ? playerData.answers[c]
+          (rowNumber < playerData.answers.size() &&
+           !playerData.answers[rowNumber].empty())
+              ? playerData.answers[rowNumber]
               : "-";
 
       sf::Sprite likeSprite(*likeTexture);
@@ -126,28 +160,32 @@ void ElectionScreen::rebuildLayout(const AppContext &ctx) {
       dislikeSprite.setPosition({655.f, currentY - 2.f});
 
       block.rows.push_back(AnswerRow{
-          createText(categoryLabel, font, 24, TEXT_COLOR, {115.f, currentY}),
-          createText(answerLabel, font, 24, TEXT_COLOR, {345.f, currentY}),
+          createText(categoryLabel, font, 23, TEXT_COLOR, {115.f, currentY}),
+          createText(answerLabel, font, 23, TEXT_COLOR, {345.f, currentY}),
           std::move(likeSprite),
           std::move(dislikeSprite),
           currentY,
           VoteChoice::NONE,
       });
 
-      currentY += 42.f;
+      currentY += 38.f;
     }
 
-    if (p + 1 < ctx.allAnswers.size()) {
+    if (answerIterator + 1 < ctx.allAnswers.size()) {
       block.hasDivider = true;
-      block.dividerBaseY = currentY + 8.f;
+      block.dividerBaseY = currentY + 6.f;
       block.divider.setPosition({30.f, block.dividerBaseY});
-      currentY += 26.f;
+      currentY += 20.f;
     }
 
     playerBlocks.push_back(std::move(block));
   }
 
-  maxScroll = std::max(0.f, currentY - CONTENT_BOTTOM);
+  playersBottomBaseY = currentY;
+  submitBaseY = std::max(playersBottomBaseY + 12.f, 505.f);
+
+  const float contentBottomY = submitBaseY + SUBMIT_HEIGHT + 12.f;
+  maxScroll = std::max(0.f, contentBottomY - CONTENT_BOTTOM);
   applyScrollPositions();
   answersBuilt = true;
 }
@@ -166,10 +204,24 @@ void ElectionScreen::applyScrollPositions() {
       block.divider.setPosition({30.f, block.dividerBaseY - scrollOffset});
     }
   }
+
+  const float submitY = submitBaseY - scrollOffset;
+  if (submitSprite) {
+    submitSprite->setPosition({SUBMIT_X, submitY});
+  }
+  submittedStatusText.setPosition({165.f, submitY + 20.f});
+
+  const float dividerTop = 100.f;
+  const float dividerBottom =
+      std::min(playersBottomBaseY - scrollOffset, CONTENT_BOTTOM);
+  const float dividerHeight = std::max(0.f, dividerBottom - dividerTop);
+  verticalDivider.setPosition({315.f, dividerTop});
+  verticalDivider.setSize({4.f, dividerHeight});
 }
 
 void ElectionScreen::onEnter(AppContext &ctx) {
   answersBuilt = false;
+  votesSubmitted = false;
   if (ctx.answersReceived) {
     rebuildLayout(ctx);
   }
@@ -186,12 +238,25 @@ void ElectionScreen::handleEvent(const sf::Event &event, AppContext &ctx) {
     return;
   }
 
+  if (votesSubmitted) {
+    return;
+  }
+
   if (const auto *mouseEvent = event.getIf<sf::Event::MouseButtonPressed>()) {
     if (mouseEvent->button == sf::Mouse::Button::Left) {
       const sf::Vector2i mousePos = sf::Mouse::getPosition(ctx.window);
       const sf::Vector2f mousePosF(mousePos);
 
       if (mousePosF.y < CONTENT_TOP || mousePosF.y > CONTENT_BOTTOM) {
+        return;
+      }
+
+      // Przycisk wyslania ocenionych odpowiedzi na samym dole
+      const float submitY = submitBaseY - scrollOffset;
+      if (submitSprite && submitY >= CONTENT_TOP - 8.f &&
+          submitY <= CONTENT_BOTTOM - 10.f &&
+          submitSprite->getGlobalBounds().contains(mousePosF)) {
+        sendVotes(ctx);
         return;
       }
 
@@ -232,13 +297,13 @@ void ElectionScreen::draw(sf::RenderWindow &window) {
     window.draw(*backgroundSprite);
   }
 
-  if (!playerBlocks.empty()) {
+  if (!playerBlocks.empty() && verticalDivider.getSize().y > 0.f) {
     window.draw(verticalDivider);
   }
 
   for (const auto &block : playerBlocks) {
     const float headerY = block.headerBaseY - scrollOffset;
-    if (headerY >= CONTENT_TOP - 8.f && headerY <= CONTENT_BOTTOM - 28.f) {
+    if (headerY >= CONTENT_TOP - 8.f && headerY <= CONTENT_BOTTOM - 26.f) {
       window.draw(block.nicknameText);
     }
 
@@ -259,11 +324,24 @@ void ElectionScreen::draw(sf::RenderWindow &window) {
       }
     }
   }
+
+  const float submitY = submitBaseY - scrollOffset;
+  if (submitY >= CONTENT_TOP - 8.f && submitY <= CONTENT_BOTTOM - 10.f) {
+    if (!votesSubmitted && submitSprite) {
+      window.draw(*submitSprite);
+    } else if (votesSubmitted) {
+      window.draw(submittedStatusText);
+    }
+  }
 }
 
 std::vector<const sf::Sprite *>
 ElectionScreen::getActiveButtons(const AppContext &ctx) const {
   (void)ctx;
+  if (votesSubmitted) {
+    return {};
+  }
+
   std::vector<const sf::Sprite *> buttons;
   for (const auto &block : playerBlocks) {
     for (const auto &row : block.rows) {
@@ -274,5 +352,12 @@ ElectionScreen::getActiveButtons(const AppContext &ctx) const {
       }
     }
   }
+
+  const float submitY = submitBaseY - scrollOffset;
+  if (submitSprite && submitY >= CONTENT_TOP - 8.f &&
+      submitY <= CONTENT_BOTTOM - 10.f) {
+    buttons.push_back(&(*submitSprite));
+  }
+
   return buttons;
 }
