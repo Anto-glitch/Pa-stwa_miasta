@@ -42,6 +42,16 @@ void handleClient(int clientId, vector<vector<string>> &messages,
   write_to_socket(clientId,
                   "LETTER " + string(1, gameState.random_letter) + "\n");
 
+  string categoriesMsg = "CATEGORIES ";
+  for (size_t i = 0; i < categories.size(); ++i) {
+    if (i > 0) {
+      categoriesMsg += '|';
+    }
+    categoriesMsg += categories[i];
+  }
+  categoriesMsg += '\n';
+  write_to_socket(clientId, categoriesMsg);
+
   bool sendTime = false;
   {
     lock_guard<mutex> lock(gameState.m);
