@@ -18,6 +18,7 @@
 #include <map>
 #include <memory>
 #include <optional>
+#include <sstream>
 #include <string>
 #include <vector>
 
@@ -54,7 +55,7 @@ int main() {
   screens[GameState::START_SCREEN] = std::make_unique<StartScreen>(font);
   screens[GameState::WAITING_ROOM] = std::make_unique<WaitingRoomScreen>();
   screens[GameState::GAME] = std::make_unique<GameScreen>(font);
-  screens[GameState::ELECTION] = std::make_unique<ElectionScreen>();
+  screens[GameState::ELECTION] = std::make_unique<ElectionScreen>(font);
   screens[GameState::RESULTS] = std::make_unique<ResultsScreen>();
 
   for (const auto &[state, screen] : screens) {
@@ -106,14 +107,52 @@ int main() {
         currentState = GameState::RESULTS;
       } else if (serverMsg == "START") {
         ctx.timerStarted = false;
+        ctx.categories.clear();
+        ctx.allAnswers.clear();
+        ctx.answersReceived = false;
         currentState = GameState::GAME;
+      } else if (serverMsg.rfind("CATEGORIES ", 0) == 0) {
+        ctx.categories.clear();
+        std::stringstream ss(serverMsg.substr(11));
+        std::string token;
+        while (std::getline(ss, token, '|')) {
+          if (!token.empty()) {
+            ctx.categories.push_back(token);
+          }
+        }
       } else if (serverMsg == "TIME") {
         ctx.timerStarted = true;
         ctx.timerStartTime = std::chrono::steady_clock::now();
+      } else if (serverMsg == "ANSWERS_START") {
+        ctx.allAnswers.clear();
+        ctx.answersReceived = false;
+      } else if (serverMsg.rfind("ANSWER ", 0) == 0) {
+        std::stringstream ss(serverMsg.substr(7));
+        std::string token;
+        PlayerAnswers playerAnswers;
+        bool isFirst = true;
+        while (std::getline(ss, token, '|')) {
+          if (isFirst) {
+            playerAnswers.nickname = token;
+            isFirst = false;
+          } else {
+            playerAnswers.answers.push_back(token);
+          }
+        }
+        if (!playerAnswers.nickname.empty()) {
+          ctx.allAnswers.push_back(std::move(playerAnswers));
+        }
+      } else if (serverMsg == "ANSWERS_END") {
+        ctx.answersReceived = true;
+        currentState = GameState::ELECTION;
+        std::cout << "Odebrano wszystkie odpowiedzi (" << ctx.allAnswers.size()
+                  << " graczy):" << std::endl;
+                  
       } else if (serverMsg.rfind("LETTER ", 0) == 0 && serverMsg.size() == 8) {
         ctx.gameLetter = serverMsg.back();
       } else {
         ctx.currentPrompt = serverMsg;
+        
       }
 
       syncScreenTransition();
@@ -135,6 +174,9 @@ int main() {
             if (currentState != GameState::START_SCREEN) {
               currentState = GameState::START_SCREEN;
               ctx.playerNicknames.clear();
+              ctx.categories.clear();
+              ctx.allAnswers.clear();
+              ctx.answersReceived = false;
               ctx.gameLetter = '\0';
               ctx.currentPrompt.clear();
               ctx.timerStarted = false;
