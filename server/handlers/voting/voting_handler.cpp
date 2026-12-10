@@ -46,7 +46,7 @@ bool parseVoteLine(const std::string &line, std::string &outNickname,
 
 } // namespace
 
-void collectVotes(int clientId, std::string &accumulatedText,
+bool collectVotes(int clientId, std::string &accumulatedText,
                   Gamestate &gameState, VoteMap &voteScores,
                   std::mutex &voteMutex) {
   pollfd pollDescriptor{clientId, POLLIN, 0};
@@ -56,7 +56,7 @@ void collectVotes(int clientId, std::string &accumulatedText,
     {
       std::lock_guard<std::mutex> lock(gameState.m);
       if (gameState.roundState != RoundState::VOTING) {
-        return;
+        return true;
       }
     }
 
@@ -65,13 +65,13 @@ void collectVotes(int clientId, std::string &accumulatedText,
       const int pollResult = poll(&pollDescriptor, 1, 100);
       if (pollResult < 0) {
         perror("Poll failed");
-        return;
+        return false;
       }
       if (pollResult == 0) {
         continue;
       }
       if (pollDescriptor.revents & (POLLHUP | POLLERR | POLLNVAL)) {
-        return;
+        return false;
       }
       if (!(pollDescriptor.revents & POLLIN)) {
         continue;
@@ -83,7 +83,7 @@ void collectVotes(int clientId, std::string &accumulatedText,
         readLineFromSocket(clientId, accumulatedText, line, 1);
     if (status == ReadStatus::ERROR ||
         (status == ReadStatus::SUCCESS && line == "EXIT")) {
-      return;
+      return false;
     }
     if (status != ReadStatus::SUCCESS) {
       continue;
@@ -95,7 +95,7 @@ void collectVotes(int clientId, std::string &accumulatedText,
     }
 
     if (line == "VOTES_END") {
-      return;
+      return true;
     }
 
     if (receivingVotes) {
