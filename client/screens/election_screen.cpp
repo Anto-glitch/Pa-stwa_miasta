@@ -79,8 +79,8 @@ void ElectionScreen::rebuildLayout(const AppContext &ctx) {
 
   float currentY = 105.f;
 
-  for (std::size_t p = 0; p < ctx.allAnswers.size(); ++p) {
-    const PlayerAnswers &playerData = ctx.allAnswers[p];
+  for (std::size_t answerIterator = 0; answerIterator < ctx.allAnswers.size(); ++answerIterator) {
+    const PlayerAnswers &playerData = ctx.allAnswers[answerIterator];
 
     PlayerBlock block{
         createText(playerData.nickname + ":", font, 26, TEXT_COLOR,
@@ -126,7 +126,7 @@ void ElectionScreen::rebuildLayout(const AppContext &ctx) {
       currentY += 42.f;
     }
 
-    if (p + 1 < ctx.allAnswers.size()) {
+    if (answerIterator + 1 < ctx.allAnswers.size()) {
       block.hasDivider = true;
       block.dividerBaseY = currentY + 8.f;
       block.divider.setPosition({30.f, block.dividerBaseY});
