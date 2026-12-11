@@ -1,20 +1,26 @@
 #include "client_handler.hpp"
 
-#include <thread>
-#include<chrono>
 #include <algorithm>
+#include <cerrno>
+#include <chrono>
+#include <iostream>
+#include <poll.h>
+#include <sys/socket.h>
+#include <thread>
 
+#include "../systems/server_connection.hpp"
+#include "../systems/socket_message.hpp"
 #include "answers/answer_handler.hpp"
 #include "io/read_line.hpp"
 #include "players/player_registry.hpp"
+#include "voting/voting_handler.hpp"
 #include "waiting_room/waiting_room.hpp"
-#include "../systems/server_connection.hpp"
-#include "../systems/socket_message.hpp"
 
 using namespace std;
 
 void handleClient(int clientId, vector<vector<string>> &messages,
-                  mutex &message_mutex, Gamestate &gameState,
+                  mutex &message_mutex, map<string, vector<int>> &voteScores,
+                  mutex &vote_mutex, Gamestate &gameState,
                   vector<string> categories) {
   write_to_socket(clientId, "CHECK\n");
 
@@ -32,12 +38,14 @@ void handleClient(int clientId, vector<vector<string>> &messages,
       break;
     }
   }
-
+  // gracz wyszedł / rozłączł się / wystąpił błąd, pod spodem funkcja czeka na RoundState::GAME
   if (!waitForGameStart(clientId, accumulated_text, gameState)) {
     removePlayer(clientId, gameState);
     close_socket(clientId);
     return;
   }
+
+  //=================  wysłanie początkowych informacji  =================
   write_to_socket(clientId, "START\n");
   write_to_socket(clientId,
                   "LETTER " + string(1, gameState.random_letter) + "\n");
@@ -51,6 +59,8 @@ void handleClient(int clientId, vector<vector<string>> &messages,
   }
   categoriesMsg += '\n';
   write_to_socket(clientId, categoriesMsg);
+
+  //======================================================================
 
   bool sendTime = false;
   {
@@ -69,28 +79,106 @@ void handleClient(int clientId, vector<vector<string>> &messages,
   if (sendTime) {
     write_to_socket(clientId, "TIME\n");
   }
+
+  bool clientDisconnected = false;
   auto start = chrono::steady_clock::now();
   vector<string> answers =
       collectAnswers(clientId, accumulated_text, gameState.random_letter,
-                     categories, gameState);
+                     categories, gameState, clientDisconnected);
   auto end = chrono::steady_clock::now();
   chrono::duration<double> elapsed_seconds = end - start;
   {
     lock_guard<mutex> lock(gameState.m);
     for (Player &player : gameState.players) {
       if (player.socket_id == clientId) {
-        player.answerTime = elapsed_seconds.count(); 
+        player.answerTime = elapsed_seconds.count();
         break;
       }
     }
   }
   saveAnswers(move(answers), nickname, messages, message_mutex);
 
+  // gracz się rozłączył w trakcie gry
+  if (clientDisconnected) {
+    cout << "Gracz " << nickname << " rozlaczyl sie w trakcie gry." << endl;
+    removePlayer(clientId, gameState);
+    close_socket(clientId);
+    return;
+  }
+
+  //oznacznie, iż każdy gracz zatwierdził wszystkie odpowiedzi do tego czasu
   {
     lock_guard<mutex> lock(gameState.m);
     for (Player &player : gameState.players) {
       if (player.socket_id == clientId) {
         player.answersSubmitted = true;
+        break;
+      }
+    }
+  }
+
+  //==============================  Oczekiwanie na rozpoczącie głosowania  ==============================
+  pollfd waitPoll{clientId, POLLIN, 0};
+  while (true) {
+    bool readyForVotes = false;
+    {
+      lock_guard<mutex> lock(gameState.m);
+      if (gameState.roundState == RoundState::VOTING && gameState.answersSent) {
+        readyForVotes = true;
+      } else if (gameState.roundState == RoundState::WAITING_FOR_PLAYERS) {
+        return;
+      }
+    }
+    if (readyForVotes) {
+      break;
+    }
+
+    waitPoll.revents = 0;
+    const int pollResult = poll(&waitPoll, 1, 50);
+    //zerwano połączenie / wystąpił błąd
+    if (pollResult < 0 || (waitPoll.revents & (POLLHUP | POLLERR | POLLNVAL))) {
+      clientDisconnected = true;
+      break;
+    }
+    // gracz rozłączył się, co oanzacza recv zwracające 0 bajtów
+    if (waitPoll.revents & POLLIN) {
+      char peekByte = '\0';
+      const ssize_t peekResult =
+          recv(clientId, &peekByte, 1, MSG_PEEK | MSG_DONTWAIT);
+      if (peekResult == 0 ||
+          (peekResult < 0 && errno != EAGAIN && errno != EWOULDBLOCK)) {
+        clientDisconnected = true;
+        break;
+      }
+    }
+  }
+
+  if (clientDisconnected) {
+    cout << "Gracz " << nickname
+         << " rozlaczyl sie przed rozpoczeciem glosowania." << endl;
+    removePlayer(clientId, gameState);
+    close_socket(clientId);
+    return;
+  }
+  //=====================================================================================================
+
+
+  // funkcja sprawdza czy gracz rozłączył się przed wysłaniem informacji o końcu głowowania
+  const bool votesOk = collectVotes(clientId, accumulated_text, gameState,
+                                    voteScores, vote_mutex);
+  if (!votesOk) {
+    cout << "Gracz " << nickname << " rozlaczyl sie w trakcie glosowania."
+         << endl;
+    removePlayer(clientId, gameState);
+    close_socket(clientId);
+    return;
+  }
+
+  {
+    lock_guard<mutex> lock(gameState.m);
+    for (Player &player : gameState.players) {
+      if (player.socket_id == clientId) {
+        player.votesSubmitted = true;
         break;
       }
     }
