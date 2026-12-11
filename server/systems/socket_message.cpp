@@ -38,8 +38,9 @@ ssize_t write_to_socket(int socket, const std::string& message, int flags) {
     }
 
     const ssize_t bytes_written =
-        send(socket, message.c_str(), message.length(), flags);
-    if (bytes_written < message.length()) {
+        send(socket, message.c_str(), message.length(), flags | MSG_NOSIGNAL);
+    if (bytes_written < 0 ||
+        static_cast<std::size_t>(bytes_written) < message.length()) {
         perror("Write failed");
         return false;
     }

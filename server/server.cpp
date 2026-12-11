@@ -6,6 +6,7 @@
 
 
 #include <cstddef>
+#include <csignal>
 #include <cstdio>
 #include <cstdlib>
 #include <errno.h>
@@ -24,6 +25,7 @@
 using namespace std;
 
 int main(void) {
+  signal(SIGPIPE, SIG_IGN);
 
   // wpisz wszystkie kategorie
   vector<string> categories = {"IMIE", "NAZWISKO", "MIASTO", "ROSLINA"};
@@ -82,6 +84,8 @@ int main(void) {
     t1.detach();
     } 
     
+    //=================  Obsługa waitingroom'u - zmiana RoundState na GAME  =================
+
     //WAITING ROOM WITH COUNTING READY PLAYERS 
     //TODO PUT ALL THIS INTO SEPARATE FUNCT
     unique_lock<mutex> lock(gameState.m);
@@ -131,6 +135,30 @@ int main(void) {
       }
       continue;
     }
+    //=======================================================================================
+
+    // Jesli wszyscy gracze opuscili runde w trakcie GAME lub VOTING -> reset
+    if ((gameState.roundState == RoundState::GAME ||
+         gameState.roundState == RoundState::VOTING) &&
+        gameState.players.empty()) {
+      {
+        lock_guard<mutex> msgLock(message_mutex);
+        lock_guard<mutex> voteLock(vote_mutex);
+        if (!messages.empty()) {
+          display_answers(messages);
+        }
+        messages.clear();
+        voteScores.clear();
+      }
+      gameState.roundState = RoundState::WAITING_FOR_PLAYERS;
+      gameState.timerStarted = false;
+      gameState.answersSent = false;
+      isGameTimerActive = false;
+      lastPrintedGameSecond = -1;
+      cout << "Wszyscy gracze opuscili runde. Powrot do poczekalni." << endl;
+      continue;
+    }
+
     if (gameState.roundState == RoundState::GAME &&
         !gameState.players.empty()) {
       const bool allSubmitted = all_of(

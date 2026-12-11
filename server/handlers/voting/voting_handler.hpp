@@ -9,7 +9,7 @@
 
 using VoteMap = std::map<std::string, std::vector<int>>;
 
-void collectVotes(int clientId, std::string &accumulatedText,
+bool collectVotes(int clientId, std::string &accumulatedText,
                   Gamestate &gameState, VoteMap &voteScores,
                   std::mutex &voteMutex);
 
