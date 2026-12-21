@@ -26,7 +26,7 @@ using namespace std;
 
 int main() {
   sf::RenderWindow window(sf::VideoMode({800, 600}), "Client Window");
-
+  window.setPosition({500,200});
   // Wspolny przycisk wyjscia widoczny na wszystkich ekranach
   vector<std::unique_ptr<sf::Texture>> commonTextures;
   vector<sf::Sprite> commonModules;
