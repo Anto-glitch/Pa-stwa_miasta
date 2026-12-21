@@ -11,9 +11,11 @@
 
 std::vector<std::string> collectAnswers(
     int clientId, std::string &accumulatedText, char randomLetter,
-    const std::vector<std::string> &categories, Gamestate &gameState) {
+    const std::vector<std::string> &categories, Gamestate &gameState,
+    bool &clientDisconnected) {
   std::vector<std::string> answers;
   std::size_t categoryIndex = 0;
+  clientDisconnected = false;
 
   const auto votingStarted = [&gameState] {
     std::lock_guard<std::mutex> lock(gameState.m);
@@ -36,7 +38,10 @@ std::vector<std::string> collectAnswers(
       const std::string prompt =
           "Podaj " + categories[categoryIndex] +
           " (kazde zatwierdz enterem):\n";
-      write_to_socket(clientId, prompt);
+      if (!write_to_socket(clientId, prompt)) {
+        clientDisconnected = true;
+        break;
+      }
       promptSent = true;
     }
 
@@ -45,14 +50,15 @@ std::vector<std::string> collectAnswers(
       const int pollResult = poll(&pollDescriptor, 1, 100);
       if (pollResult < 0) {
         perror("Poll failed");
+        clientDisconnected = true;
         break;
       }
       if (pollResult == 0) {
         continue;
       }
       if (pollDescriptor.revents & (POLLHUP | POLLERR | POLLNVAL)) {
-        playerLeftGame(clientId, gameState);
-        return answers;
+        clientDisconnected = true;
+        break;
       }
       if (!(pollDescriptor.revents & POLLIN)) {
         continue;
@@ -63,7 +69,8 @@ std::vector<std::string> collectAnswers(
     const ReadStatus status =
         readLineFromSocket(clientId, accumulatedText, line, 1);
     if (status == ReadStatus::ERROR ||
-        (status != ReadStatus::SUCCESS)) {
+        (status == ReadStatus::SUCCESS && line == "EXIT")) {
+      clientDisconnected = true;
       break;
     }
     if (status != ReadStatus::SUCCESS) {
@@ -84,7 +91,11 @@ std::vector<std::string> collectAnswers(
     promptSent = false;
   }
 
-  write_to_socket(clientId, "RESULTS\n");
+  if (!clientDisconnected) {
+    if (!write_to_socket(clientId, "RESULTS\n")) {
+      clientDisconnected = true;
+    }
+  }
   return answers;
 }
 
