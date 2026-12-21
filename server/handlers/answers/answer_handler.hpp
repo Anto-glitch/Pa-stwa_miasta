@@ -8,7 +8,8 @@
 
 std::vector<std::string> collectAnswers(
     int clientId, std::string &accumulatedText, char randomLetter,
-    const std::vector<std::string> &categories, Gamestate &gameState);
+    const std::vector<std::string> &categories, Gamestate &gameState,
+    bool &clientDisconnected);
 
 void saveAnswers(std::vector<std::string> answers, const std::string &nickname,
                  std::vector<std::vector<std::string>> &messages,

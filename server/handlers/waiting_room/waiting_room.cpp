@@ -35,9 +35,10 @@ bool waitForGameStart(int clientId, std::string &accumulatedText,
                       Gamestate &gameState) {
   std::string ClientCommand;
 
-  // Na słuchuj na rozpoczęcie gry i jednoczesnie na  komendy od klienta
 
   pollfd pollDescriptor{clientId, POLLIN, 0};
+
+  //nałuchuje czy gra się nie rozpoczęła używając mutex'a
   while (!isGameStarted(gameState)) {
     pollDescriptor.revents = 0;
     if (poll(&pollDescriptor, 1, 100) < 0) {
@@ -45,6 +46,7 @@ bool waitForGameStart(int clientId, std::string &accumulatedText,
       return false;
     }
 
+    //Jeśli gniazdo zostało zerwane lub zamknięte
     if (pollDescriptor.revents & (POLLHUP | POLLERR | POLLNVAL)) {
       return false;
     }
@@ -56,6 +58,7 @@ bool waitForGameStart(int clientId, std::string &accumulatedText,
         return false;
       }
       else if (status == ReadStatus::SUCCESS && ClientCommand == "READY") {
+        //markPlayerReady - pod muteksem ustawia player->ready = true
         if (!markPlayerReady(clientId, gameState)) {
           return false;
         }

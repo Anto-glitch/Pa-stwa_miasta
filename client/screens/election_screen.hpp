@@ -6,6 +6,7 @@
 #include <SFML/Graphics.hpp>
 #include <memory>
 #include <optional>
+#include <string>
 #include <vector>
 
 class ElectionScreen : public Screen {
@@ -26,6 +27,7 @@ private:
   };
 
   struct PlayerBlock {
+    std::string nickname;
     sf::Text nicknameText;
     float headerBaseY = 0.f;
     std::vector<AnswerRow> rows;
@@ -39,18 +41,25 @@ private:
   std::optional<sf::Sprite> backgroundSprite;
   std::unique_ptr<sf::Texture> likeTexture;
   std::unique_ptr<sf::Texture> dislikeTexture;
+  std::unique_ptr<sf::Texture> submitTexture;
+  std::optional<sf::Sprite> submitSprite;
+  sf::Text submittedStatusText;
 
   sf::RectangleShape verticalDivider;
   std::vector<PlayerBlock> playerBlocks;
 
+  float playersBottomBaseY = 100.f;
+  float submitBaseY = 500.f;
   float scrollOffset = 0.f;
   float maxScroll = 0.f;
   bool answersBuilt = false;
+  bool votesSubmitted = false;
   bool loaded = false;
 
   void rebuildLayout(const AppContext &ctx);
   void applyScrollPositions();
   void updateVoteVisuals(AnswerRow &row);
+  void sendVotes(AppContext &ctx);
 
 public:
   explicit ElectionScreen(const sf::Font &font);

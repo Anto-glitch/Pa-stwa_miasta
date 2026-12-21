@@ -1,8 +1,9 @@
 #pragma once
 
-#include <vector>
-#include <string>
+#include <map>
 #include <mutex>
+#include <string>
+#include <vector>
 
 using namespace std;
 
@@ -13,7 +14,8 @@ struct Player {
   bool gameStarted;
   bool timeNotified;
   bool answersSubmitted;
-  double answerTime=0;
+  bool votesSubmitted;
+  double answerTime = 0;
 };
 
 enum class RoundState {
@@ -26,10 +28,13 @@ struct Gamestate {
   RoundState roundState;
   char random_letter;
   bool timerStarted;
+  bool answersSent;
   mutex m;
   vector<Player> players;
 };
 
 void handleClient(int clientId, vector<vector<string>> &messages,
-                  mutex &message_mutex, Gamestate &gameState,
+                  mutex &message_mutex,
+                  map<string, vector<int>> &voteScores,
+                  mutex &vote_mutex, Gamestate &gameState,
                   vector<string> categories);
