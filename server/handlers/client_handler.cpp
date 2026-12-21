@@ -29,7 +29,7 @@ void handleClient(int clientId, vector<vector<string>> &messages,
     }
 
     if (registerPlayer(clientId, nickname, gameState)) {
-      write_to_socket(clientId, "OK\n");
+      write_to_socket(clientId, "OK" + nickname + "\n");
       break;
     }
   }

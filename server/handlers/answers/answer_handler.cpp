@@ -96,7 +96,7 @@ void playerLeftGame(int clientId, Gamestate &gameState) {
                            return player.socket_id == clientId;
                          }),
           gameState.players.end());
-  }
+}
 
 void saveAnswers(std::vector<std::string> answers, const std::string &nickname,
                  std::vector<std::vector<std::string>> &messages,

@@ -94,8 +94,9 @@ void StartScreen::handleServerMessage(const std::string &msg,
     nicknameValid = false;
     nicknameTextBox.clear();
     nicknameTextBox.setActive(true);
-  } else if (msg == "OK") {
+  } else if (msg.substr(0, 2) == "OK") {
     nicknameValid = true;
+    pendingNickname = msg.substr(2);
     ctx.playerNicknames.clear();
     ctx.playerNicknames.push_back(pendingNickname);
     ctx.currentState = GameState::WAITING_ROOM;
