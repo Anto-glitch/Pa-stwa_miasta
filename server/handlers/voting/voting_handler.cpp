@@ -93,7 +93,6 @@ bool collectVotes(int clientId, std::string &accumulatedText,
       receivingVotes = true;
       continue;
     }
-
     if (line == "VOTES_END") {
       return true;
     }
@@ -144,28 +143,28 @@ void calculateAndDisplayRanking(
 
   std::cout << "\n===== PODSUMOWANIE OCEN I PUNKTOW =====" << std::endl;
 
-  for (std::size_t c = 0; c < maxCategoryCount; ++c) {
+  for (std::size_t categoryIterator = 0; categoryIterator < maxCategoryCount; ++categoryIterator) {
     const std::string categoryName =
-        (c < categories.size()) ? categories[c]
-                                : "KATEGORIA_" + std::to_string(c + 1);
+        (categoryIterator < categories.size()) ? categories[categoryIterator]
+                                                : "KATEGORIA_" + std::to_string(categoryIterator + 1);
 
     std::vector<std::pair<std::string, std::string>> validAnswers;
     std::map<std::string, int> answerFrequency;
 
     for (const auto &[nick, answers] : answersByNick) {
-      if (c >= answers.size() || answers[c].empty()) {
+      if (categoryIterator >= answers.size() || answers[categoryIterator].empty()) {
         continue;
       }
 
       int voteSum = 0;
       const auto voteIt = voteScores.find(nick);
-      if (voteIt != voteScores.end() && c < voteIt->second.size()) {
-        voteSum = voteIt->second[c];
+      if (voteIt != voteScores.end() && categoryIterator < voteIt->second.size()) {
+        voteSum = voteIt->second[categoryIterator];
       }
 
       if (voteSum > 0) {
-        validAnswers.emplace_back(nick, answers[c]);
-        answerFrequency[answers[c]]++;
+        validAnswers.emplace_back(nick, answers[categoryIterator]);
+        answerFrequency[answers[categoryIterator]]++;
       }
     }
 
@@ -173,12 +172,12 @@ void calculateAndDisplayRanking(
 
     for (const auto &[nick, answers] : answersByNick) {
       const std::string answer =
-          (c < answers.size() && !answers[c].empty()) ? answers[c] : "-";
+          (categoryIterator < answers.size() && !answers[categoryIterator].empty()) ? answers[categoryIterator] : "-";
 
       int voteSum = 0;
       const auto voteIt = voteScores.find(nick);
-      if (voteIt != voteScores.end() && c < voteIt->second.size()) {
-        voteSum = voteIt->second[c];
+      if (voteIt != voteScores.end() && categoryIterator < voteIt->second.size()) {
+        voteSum = voteIt->second[categoryIterator];
       }
 
       int awardedPoints = 0;

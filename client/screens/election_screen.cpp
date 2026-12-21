@@ -29,7 +29,7 @@ std::string formatCategoryName(std::string name) {
   }
   return name;
 }
-} // namespace
+} 
 
 ElectionScreen::ElectionScreen(const sf::Font &font)
     : font(font), backgroundTexture(std::make_unique<sf::Texture>()),
@@ -88,15 +88,15 @@ void ElectionScreen::updateVoteVisuals(AnswerRow &row) {
 void ElectionScreen::sendVotes(AppContext &ctx) {
   ctx.netClient.sendLine("VOTES_START");
   for (const auto &block : playerBlocks) {
-    for (std::size_t c = 0; c < block.rows.size(); ++c) {
+    for (std::size_t rowNumber = 0; rowNumber < block.rows.size(); ++rowNumber) {
       int delta = 0;
-      if (block.rows[c].vote == VoteChoice::LIKE) {
+      if (block.rows[rowNumber].vote == VoteChoice::LIKE) {
         delta = 1;
-      } else if (block.rows[c].vote == VoteChoice::DISLIKE) {
+      } else if (block.rows[rowNumber].vote == VoteChoice::DISLIKE) {
         delta = -1;
       }
       ctx.netClient.sendLine("VOTE " + block.nickname + "|" +
-                             std::to_string(c) + "|" + std::to_string(delta));
+                             std::to_string(rowNumber) + "|" + std::to_string(delta));
     }
   }
   ctx.netClient.sendLine("VOTES_END");
@@ -146,10 +146,7 @@ void ElectionScreen::rebuildLayout(const AppContext &ctx) {
                                      : "Kategoria " + std::to_string(rowNumber + 1)) +
           ":";
       const std::string answerLabel =
-          (rowNumber < playerData.answers.size() &&
-           !playerData.answers[rowNumber].empty())
-              ? playerData.answers[rowNumber]
-              : "-";
+          !playerData.answers[rowNumber].empty() ? playerData.answers[rowNumber] : "-";
 
       sf::Sprite likeSprite(*likeTexture);
       likeSprite.setScale(likeScale);
