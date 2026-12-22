@@ -251,16 +251,24 @@ int main(void) {
           [](const Player &player) { return player.votesSubmitted; });
 
       if (gameState.answersSent && allVotesSubmitted) {
+        string rankingPayload = "RANKING_START\n";
         {
           lock_guard<mutex> msgLock(message_mutex);
           lock_guard<mutex> voteLock(vote_mutex);
-          calculateAndDisplayRanking(messages, voteScores, gameState.players,
-                                     categories);
+          const vector<RankingEntry> ranking = calculateAndDisplayRanking(
+              messages, voteScores, gameState.players, categories);
+          for (const RankingEntry &entry : ranking) {
+            rankingPayload += "RANK " + entry.nickname + "|" +
+                              to_string(entry.points) + "\n";
+          }
           messages.clear();
           voteScores.clear();
         }
 
+        rankingPayload += "RANKING_END\n";
+
         for (const Player &player : gameState.players) {
+          write_to_socket(player.socket_id, rankingPayload);
           write_to_socket(player.socket_id, "RESULTS\n");
           close_socket(player.socket_id);
         }
