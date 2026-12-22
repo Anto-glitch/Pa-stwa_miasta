@@ -24,6 +24,11 @@ struct PlayerAnswers {
   std::vector<std::string> answers;
 };
 
+struct PlayerResult {
+  std::string nickname;
+  std::string points;
+};
+
 struct AppContext {
   sf::RenderWindow &window;
   sf::Font &font;
@@ -37,6 +42,8 @@ struct AppContext {
   std::vector<std::string> playerNicknames;
   std::vector<PlayerAnswers> allAnswers;
   bool answersReceived = false;
+  std::vector<PlayerResult> ranking;
+  bool rankingReceived = false;
   bool timerStarted = false;
   std::chrono::steady_clock::time_point timerStartTime{};
 };
