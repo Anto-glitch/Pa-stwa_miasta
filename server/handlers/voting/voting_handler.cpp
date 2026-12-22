@@ -1,5 +1,5 @@
 #include "voting_handler.hpp"
-
+#include <chrono>
 #include <algorithm>
 #include <cstdio>
 #include <iomanip>
@@ -93,6 +93,8 @@ bool collectVotes(int clientId, std::string &accumulatedText,
       receivingVotes = true;
       continue;
     }
+    
+
     if (line == "VOTES_END") {
       return true;
     }
@@ -122,6 +124,9 @@ void calculateAndDisplayRanking(
   std::map<std::string, double> timeByNick;
 
   for (const Player &player : players) {
+    if (!player.answersSubmitted && !player.votesSubmitted) {
+      continue;
+    }
     pointsByNick[player.nickname] = 0;
     timeByNick[player.nickname] = player.answerTime;
   }
@@ -132,13 +137,13 @@ void calculateAndDisplayRanking(
       continue;
     }
     const std::string &nick = entry[0];
+    if (pointsByNick.find(nick) == pointsByNick.end()) {
+      continue;
+    }
+
     std::vector<std::string> playerAnswers(entry.begin() + 1, entry.end());
     maxCategoryCount = std::max(maxCategoryCount, playerAnswers.size());
     answersByNick[nick] = std::move(playerAnswers);
-    if (pointsByNick.find(nick) == pointsByNick.end()) {
-      pointsByNick[nick] = 0;
-      timeByNick[nick] = 0.0;
-    }
   }
 
   std::cout << "\n===== PODSUMOWANIE OCEN I PUNKTOW =====" << std::endl;

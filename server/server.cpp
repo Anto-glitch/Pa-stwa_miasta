@@ -248,7 +248,7 @@ int main(void) {
       // 2. Po zebraniu glosow od wszystkich graczy: oblicz ranking i zakoncz runde
       const bool allVotesSubmitted = all_of(
           gameState.players.begin(), gameState.players.end(),
-          [](const Player &player) { return player.votesSubmitted; });
+          [](const Player &player) { return player.votesSubmitted || !player.answersSubmitted; });
 
       if (gameState.answersSent && allVotesSubmitted) {
         {
@@ -261,10 +261,19 @@ int main(void) {
         }
 
         for (const Player &player : gameState.players) {
-          write_to_socket(player.socket_id, "RESULTS\n");
-          close_socket(player.socket_id);
+          if (player.answersSubmitted || player.votesSubmitted) {
+            write_to_socket(player.socket_id, "RESULTS\n");
+            close_socket(player.socket_id);
+          }
         }
-        gameState.players.clear();
+
+        gameState.players.erase(
+            remove_if(gameState.players.begin(), gameState.players.end(),
+                      [](const Player &player) {
+                        return player.answersSubmitted || player.votesSubmitted;
+                      }),
+            gameState.players.end());
+
         gameState.roundState = RoundState::WAITING_FOR_PLAYERS;
         gameState.timerStarted = false;
         gameState.answersSent = false;

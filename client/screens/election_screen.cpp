@@ -36,6 +36,7 @@ ElectionScreen::ElectionScreen(const sf::Font &font)
       likeTexture(std::make_unique<sf::Texture>()),
       dislikeTexture(std::make_unique<sf::Texture>()),
       submitTexture(std::make_unique<sf::Texture>()),
+      votingTimerText(createText("20", font, 48, TEXT_COLOR, {30.f, 20.f})),
       submittedStatusText(createText(
           "Glosy wyslane! Oczekiwanie na innych graczy...", font, 22,
           TEXT_COLOR, {165.f, 520.f})) {
@@ -219,6 +220,8 @@ void ElectionScreen::applyScrollPositions() {
 void ElectionScreen::onEnter(AppContext &ctx) {
   answersBuilt = false;
   votesSubmitted = false;
+  votingStartTime = std::chrono::steady_clock::now();
+  lastDisplayedVotingSeconds = 20;
   if (ctx.answersReceived) {
     rebuildLayout(ctx);
   }
@@ -284,6 +287,25 @@ void ElectionScreen::handleEvent(const sf::Event &event, AppContext &ctx) {
 }
 
 void ElectionScreen::update(AppContext &ctx) {
+  if (!votesSubmitted) {
+    constexpr int VOTING_TIME_SECONDS = 20;
+    const auto elapsedTime = std::chrono::duration_cast<std::chrono::seconds>(
+                             std::chrono::steady_clock::now() -
+                             votingStartTime)
+                             .count();
+    const int remaining =
+        std::max(0, VOTING_TIME_SECONDS - static_cast<int>(elapsedTime));
+    if (remaining != lastDisplayedVotingSeconds) {
+      lastDisplayedVotingSeconds = remaining;
+      votingTimerText.setString(std::to_string(remaining));
+    }
+    if(elapsedTime >= 20) {
+      votesSubmitted = true;
+      sendVotes(ctx);
+    }
+  
+  }
+
   if (ctx.answersReceived && !answersBuilt) {
     rebuildLayout(ctx);
   }
@@ -292,6 +314,10 @@ void ElectionScreen::update(AppContext &ctx) {
 void ElectionScreen::draw(sf::RenderWindow &window) {
   if (backgroundSprite) {
     window.draw(*backgroundSprite);
+  }
+
+  if (!votesSubmitted) {
+    window.draw(votingTimerText);
   }
 
   if (!playerBlocks.empty() && verticalDivider.getSize().y > 0.f) {
