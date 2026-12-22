@@ -15,6 +15,7 @@ struct Player {
   bool timeNotified;
   bool answersSubmitted;
   bool votesSubmitted;
+  bool disconnected = false;
   double answerTime = 0;
 };
 

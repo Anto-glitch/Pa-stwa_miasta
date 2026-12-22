@@ -18,6 +18,28 @@
 
 using namespace std;
 
+namespace {
+
+void preservePlayerAfterDisconnect(int clientId, bool hasAnswers,
+                                   Gamestate &gameState) {
+  if (!hasAnswers) {
+    removePlayer(clientId, gameState);
+    return;
+  }
+
+  lock_guard<mutex> lock(gameState.m);
+  for (Player &player : gameState.players) {
+    if (player.socket_id == clientId) {
+      player.answersSubmitted = true;
+      player.disconnected = true;
+      player.socket_id = -1;
+      return;
+    }
+  }
+}
+
+} // namespace
+
 void handleClient(int clientId, vector<vector<string>> &messages,
                   mutex &message_mutex, map<string, vector<int>> &voteScores,
                   mutex &vote_mutex, Gamestate &gameState,
@@ -88,6 +110,7 @@ void handleClient(int clientId, vector<vector<string>> &messages,
                      categories, gameState, clientDisconnected);
   auto end = chrono::steady_clock::now();
   chrono::duration<double> elapsed_seconds = end - start;
+  const bool hasAnswers = !answers.empty();
   {
     lock_guard<mutex> lock(gameState.m);
     for (Player &player : gameState.players) {
@@ -102,7 +125,7 @@ void handleClient(int clientId, vector<vector<string>> &messages,
   // gracz się rozłączył w trakcie gry
   if (clientDisconnected) {
     cout << "Gracz " << nickname << " rozlaczyl sie w trakcie gry." << endl;
-    removePlayer(clientId, gameState);
+    preservePlayerAfterDisconnect(clientId, hasAnswers, gameState);
     close_socket(clientId);
     return;
   }
@@ -157,7 +180,7 @@ void handleClient(int clientId, vector<vector<string>> &messages,
   if (clientDisconnected) {
     cout << "Gracz " << nickname
          << " rozlaczyl sie przed rozpoczeciem glosowania." << endl;
-    removePlayer(clientId, gameState);
+    preservePlayerAfterDisconnect(clientId, true, gameState);
     close_socket(clientId);
     return;
   }
@@ -170,7 +193,7 @@ void handleClient(int clientId, vector<vector<string>> &messages,
   if (!votesOk) {
     cout << "Gracz " << nickname << " rozlaczyl sie w trakcie glosowania."
          << endl;
-    removePlayer(clientId, gameState);
+    preservePlayerAfterDisconnect(clientId, true, gameState);
     close_socket(clientId);
     return;
   }

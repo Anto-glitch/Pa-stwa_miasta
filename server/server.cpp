@@ -183,8 +183,8 @@ int main(void) {
         }
 
         for (Player &player : gameState.players) {
-          if (player.gameStarted && !player.timeNotified &&
-              !player.answersSubmitted) {
+          if (!player.disconnected && player.gameStarted &&
+              !player.timeNotified && !player.answersSubmitted) {
             write_to_socket(player.socket_id, "TIME\n");
             player.timeNotified = true;
           }
@@ -223,6 +223,9 @@ int main(void) {
         display_answers(messages);
 
         for (const Player &player : gameState.players) {
+          if (player.disconnected) {
+            continue;
+          }
           write_to_socket(player.socket_id, "ANSWERS_START\n");
           for (const vector<string> &entry : messages) {
             if (entry.empty()) {
@@ -248,7 +251,10 @@ int main(void) {
       // 2. Po zebraniu glosow od wszystkich graczy: oblicz ranking i zakoncz runde
       const bool allVotesSubmitted = all_of(
           gameState.players.begin(), gameState.players.end(),
-          [](const Player &player) { return player.votesSubmitted || !player.answersSubmitted; });
+          [](const Player &player) {
+            return player.votesSubmitted || !player.answersSubmitted ||
+                   player.disconnected;
+          });
 
       if (gameState.answersSent && allVotesSubmitted) {
         {
@@ -261,7 +267,7 @@ int main(void) {
         }
 
         for (const Player &player : gameState.players) {
-          if (player.answersSubmitted || player.votesSubmitted) {
+          if (!player.disconnected && player.answersSubmitted) {
             write_to_socket(player.socket_id, "RESULTS\n");
             close_socket(player.socket_id);
           }
