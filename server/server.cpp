@@ -64,6 +64,7 @@ int main(void) {
   chrono::steady_clock::time_point gameTimerStart;
   int lastPrintedGameSecond = -1;
   constexpr int GAME_TIMER_SECONDS = 30;
+  constexpr int VOTING_TIMER_SECONDS = 30;
 
   while (true) {
 
@@ -243,6 +244,8 @@ int main(void) {
           }
           write_to_socket(player.socket_id, "ANSWERS_END\n");
         }
+        gameState.votingDeadline =
+            chrono::steady_clock::now() + chrono::seconds(VOTING_TIMER_SECONDS);
         gameState.answersSent = true;
         cout << "Wyslano odpowiedzi do glosowania. Oczekiwanie na oceny graczy..."
              << endl;
@@ -285,6 +288,7 @@ int main(void) {
         gameState.answersSent = false;
         isGameTimerActive = false;
         lastPrintedGameSecond = -1;
+        gameState.defaultNicknameNumber = 1;
       }
     }
   }

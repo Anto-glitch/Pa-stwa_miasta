@@ -288,7 +288,6 @@ void ElectionScreen::handleEvent(const sf::Event &event, AppContext &ctx) {
 
 void ElectionScreen::update(AppContext &ctx) {
   if (!votesSubmitted) {
-    constexpr int VOTING_TIME_SECONDS = 20;
     const auto elapsedTime = std::chrono::duration_cast<std::chrono::seconds>(
                              std::chrono::steady_clock::now() -
                              votingStartTime)
@@ -299,11 +298,10 @@ void ElectionScreen::update(AppContext &ctx) {
       lastDisplayedVotingSeconds = remaining;
       votingTimerText.setString(std::to_string(remaining));
     }
-    if(elapsedTime >= 20) {
+    if (elapsedTime >= VOTING_TIME_SECONDS) {
       votesSubmitted = true;
       sendVotes(ctx);
     }
-  
   }
 
   if (ctx.answersReceived && !answersBuilt) {

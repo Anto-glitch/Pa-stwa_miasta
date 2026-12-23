@@ -59,8 +59,7 @@ private:
   bool answersBuilt = false;
   bool votesSubmitted = false;
   bool loaded = false;
-  const int VOTING_TIME_SECONDS = 20;
-  int elapsedTime = 0;
+  static constexpr int VOTING_TIME_SECONDS = 30;
 
   void rebuildLayout(const AppContext &ctx);
   void applyScrollPositions();

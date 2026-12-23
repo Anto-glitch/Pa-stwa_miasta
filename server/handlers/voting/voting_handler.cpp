@@ -53,16 +53,28 @@ bool collectVotes(int clientId, std::string &accumulatedText,
   bool receivingVotes = false;
 
   while (true) {
+    std::chrono::steady_clock::time_point votingDeadline;
     {
       std::lock_guard<std::mutex> lock(gameState.m);
       if (gameState.roundState != RoundState::VOTING) {
         return true;
       }
+      votingDeadline = gameState.votingDeadline;
+    }
+
+    if (std::chrono::steady_clock::now() >= votingDeadline) {
+      return true;
     }
 
     if (accumulatedText.find('\n') == std::string::npos) {
       pollDescriptor.revents = 0;
-      const int pollResult = poll(&pollDescriptor, 1, 100);
+      const auto remaining = std::chrono::duration_cast<std::chrono::milliseconds>(
+                                 votingDeadline - std::chrono::steady_clock::now())
+                                 .count();
+      const int pollTimeout = static_cast<int>(std::clamp(
+          remaining, std::chrono::milliseconds::rep{0},
+          std::chrono::milliseconds::rep{100}));
+      const int pollResult = poll(&pollDescriptor, 1, pollTimeout);
       if (pollResult < 0) {
         perror("Poll failed");
         return false;
