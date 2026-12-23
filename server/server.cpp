@@ -64,6 +64,7 @@ int main(void) {
   chrono::steady_clock::time_point gameTimerStart;
   int lastPrintedGameSecond = -1;
   constexpr int GAME_TIMER_SECONDS = 30;
+  constexpr int VOTING_TIMER_SECONDS = 30;
 
   while (true) {
 
@@ -183,8 +184,8 @@ int main(void) {
         }
 
         for (Player &player : gameState.players) {
-          if (player.gameStarted && !player.timeNotified &&
-              !player.answersSubmitted) {
+          if (!player.disconnected && player.gameStarted &&
+              !player.timeNotified && !player.answersSubmitted) {
             write_to_socket(player.socket_id, "TIME\n");
             player.timeNotified = true;
           }
@@ -223,6 +224,9 @@ int main(void) {
         display_answers(messages);
 
         for (const Player &player : gameState.players) {
+          if (player.disconnected) {
+            continue;
+          }
           write_to_socket(player.socket_id, "ANSWERS_START\n");
           for (const vector<string> &entry : messages) {
             if (entry.empty()) {
@@ -240,6 +244,8 @@ int main(void) {
           }
           write_to_socket(player.socket_id, "ANSWERS_END\n");
         }
+        gameState.votingDeadline =
+            chrono::steady_clock::now() + chrono::seconds(VOTING_TIMER_SECONDS);
         gameState.answersSent = true;
         cout << "Wyslano odpowiedzi do glosowania. Oczekiwanie na oceny graczy..."
              << endl;
@@ -248,7 +254,10 @@ int main(void) {
       // 2. Po zebraniu glosow od wszystkich graczy: oblicz ranking i zakoncz runde
       const bool allVotesSubmitted = all_of(
           gameState.players.begin(), gameState.players.end(),
-          [](const Player &player) { return player.votesSubmitted; });
+          [](const Player &player) {
+            return player.votesSubmitted || !player.answersSubmitted ||
+                   player.disconnected;
+          });
 
       if (gameState.answersSent && allVotesSubmitted) {
         {
@@ -261,15 +270,25 @@ int main(void) {
         }
 
         for (const Player &player : gameState.players) {
-          write_to_socket(player.socket_id, "RESULTS\n");
-          close_socket(player.socket_id);
+          if (!player.disconnected && player.answersSubmitted) {
+            write_to_socket(player.socket_id, "RESULTS\n");
+            close_socket(player.socket_id);
+          }
         }
-        gameState.players.clear();
+
+        gameState.players.erase(
+            remove_if(gameState.players.begin(), gameState.players.end(),
+                      [](const Player &player) {
+                        return player.answersSubmitted || player.votesSubmitted;
+                      }),
+            gameState.players.end());
+
         gameState.roundState = RoundState::WAITING_FOR_PLAYERS;
         gameState.timerStarted = false;
         gameState.answersSent = false;
         isGameTimerActive = false;
         lastPrintedGameSecond = -1;
+        gameState.defaultNicknameNumber = 1;
       }
     }
   }

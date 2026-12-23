@@ -18,6 +18,9 @@ private:
   std::vector<sf::Sprite> modules;
 
   TextBox nicknameTextBox;
+  sf::Text nicknamePromptText;
+  std::string pendingNickname;
+  bool nicknameValid = true;
   bool loaded = false;
 
 public:
@@ -25,6 +28,8 @@ public:
 
   bool isLoaded() const override { return loaded; }
   void handleEvent(const sf::Event &event, AppContext &ctx) override;
+  void handleServerMessage(const std::string &msg,
+                           AppContext &ctx) override;
   void draw(sf::RenderWindow &window) override;
 
   std::vector<const sf::Sprite *>

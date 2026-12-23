@@ -26,8 +26,8 @@ using namespace std;
 
 int main() {
   sf::RenderWindow window(sf::VideoMode({800, 600}), "Client Window");
-
-  // Wspolny przycisk wyjscia widoczny na wszystkich ekranach
+  window.setPosition({500,200});
+  
   vector<std::unique_ptr<sf::Texture>> commonTextures;
   vector<sf::Sprite> commonModules;
   const vector<Module> commonModuleFiles = {
@@ -101,7 +101,7 @@ int main() {
     // 1. Odbior wiadomosci z serwera
     while (netClient.pollMessage(serverMsg)) {
       std::cout << "Odebrano z serwera: " << serverMsg << std::endl;
-
+      //trzeba przemyślec co się dzieje po tym jak zawodnik wychodzi z gry
       if (serverMsg == "EXIT" || serverMsg == "RESULTS") {
         ctx.timerStarted = false;
         currentState = GameState::RESULTS;
@@ -157,6 +157,7 @@ int main() {
 
       syncScreenTransition();
       getActiveScreen(currentState)->handleServerMessage(serverMsg, ctx);
+      syncScreenTransition();
     }
 
     // 2. Obsluga zdarzen okna i aktywnego ekranu

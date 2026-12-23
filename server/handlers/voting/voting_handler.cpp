@@ -1,5 +1,5 @@
 #include "voting_handler.hpp"
-
+#include <chrono>
 #include <algorithm>
 #include <cstdio>
 #include <iomanip>
@@ -53,16 +53,28 @@ bool collectVotes(int clientId, std::string &accumulatedText,
   bool receivingVotes = false;
 
   while (true) {
+    std::chrono::steady_clock::time_point votingDeadline;
     {
       std::lock_guard<std::mutex> lock(gameState.m);
       if (gameState.roundState != RoundState::VOTING) {
         return true;
       }
+      votingDeadline = gameState.votingDeadline;
+    }
+
+    if (std::chrono::steady_clock::now() >= votingDeadline) {
+      return true;
     }
 
     if (accumulatedText.find('\n') == std::string::npos) {
       pollDescriptor.revents = 0;
-      const int pollResult = poll(&pollDescriptor, 1, 100);
+      const auto remaining = std::chrono::duration_cast<std::chrono::milliseconds>(
+                                 votingDeadline - std::chrono::steady_clock::now())
+                                 .count();
+      const int pollTimeout = static_cast<int>(std::clamp(
+          remaining, std::chrono::milliseconds::rep{0},
+          std::chrono::milliseconds::rep{100}));
+      const int pollResult = poll(&pollDescriptor, 1, pollTimeout);
       if (pollResult < 0) {
         perror("Poll failed");
         return false;
@@ -93,6 +105,8 @@ bool collectVotes(int clientId, std::string &accumulatedText,
       receivingVotes = true;
       continue;
     }
+    
+
     if (line == "VOTES_END") {
       return true;
     }
@@ -122,6 +136,9 @@ void calculateAndDisplayRanking(
   std::map<std::string, double> timeByNick;
 
   for (const Player &player : players) {
+    if (!player.answersSubmitted && !player.votesSubmitted) {
+      continue;
+    }
     pointsByNick[player.nickname] = 0;
     timeByNick[player.nickname] = player.answerTime;
   }
@@ -132,13 +149,13 @@ void calculateAndDisplayRanking(
       continue;
     }
     const std::string &nick = entry[0];
+    if (pointsByNick.find(nick) == pointsByNick.end()) {
+      continue;
+    }
+
     std::vector<std::string> playerAnswers(entry.begin() + 1, entry.end());
     maxCategoryCount = std::max(maxCategoryCount, playerAnswers.size());
     answersByNick[nick] = std::move(playerAnswers);
-    if (pointsByNick.find(nick) == pointsByNick.end()) {
-      pointsByNick[nick] = 0;
-      timeByNick[nick] = 0.0;
-    }
   }
 
   std::cout << "\n===== PODSUMOWANIE OCEN I PUNKTOW =====" << std::endl;

@@ -4,6 +4,7 @@
 #include "screen.hpp"
 
 #include <SFML/Graphics.hpp>
+#include <chrono>
 #include <memory>
 #include <optional>
 #include <string>
@@ -43,18 +44,22 @@ private:
   std::unique_ptr<sf::Texture> dislikeTexture;
   std::unique_ptr<sf::Texture> submitTexture;
   std::optional<sf::Sprite> submitSprite;
+  sf::Text votingTimerText;
   sf::Text submittedStatusText;
 
   sf::RectangleShape verticalDivider;
   std::vector<PlayerBlock> playerBlocks;
+  std::chrono::steady_clock::time_point votingStartTime{};
 
   float playersBottomBaseY = 100.f;
   float submitBaseY = 500.f;
   float scrollOffset = 0.f;
   float maxScroll = 0.f;
+  int lastDisplayedVotingSeconds = -1;
   bool answersBuilt = false;
   bool votesSubmitted = false;
   bool loaded = false;
+  static constexpr int VOTING_TIME_SECONDS = 30;
 
   void rebuildLayout(const AppContext &ctx);
   void applyScrollPositions();
