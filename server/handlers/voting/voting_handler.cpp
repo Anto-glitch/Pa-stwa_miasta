@@ -5,6 +5,7 @@
 #include <iomanip>
 #include <iostream>
 #include <poll.h>
+#include <set>
 #include <sstream>
 
 #include "../io/read_line.hpp"
@@ -12,7 +13,8 @@
 namespace {
 
 bool parseVoteLine(const std::string &line, std::string &outNickname,
-                   std::size_t &outCategoryIndex, int &outDelta) {
+                   std::size_t &outCategoryIndex, int &outDelta,
+                   std::size_t categoryCount) {
   if (line.rfind("VOTE ", 0) != 0) {
     return false;
   }
@@ -35,6 +37,9 @@ bool parseVoteLine(const std::string &line, std::string &outNickname,
   try {
     const unsigned long parsedIndex = std::stoul(categoryPart);
     const int parsedDelta = std::stoi(deltaPart);
+    if (parsedIndex >= categoryCount) {
+      return false;
+    }
     outNickname = nickPart;
     outCategoryIndex = static_cast<std::size_t>(parsedIndex);
     outDelta = std::clamp(parsedDelta, -1, 1);
@@ -46,11 +51,27 @@ bool parseVoteLine(const std::string &line, std::string &outNickname,
 
 } // namespace
 
+std::size_t calculateMaxVotesPerPlayer(
+    const std::vector<std::vector<std::string>> &messages) {
+  std::size_t maxVotes = 0;
+  for (const auto &entry : messages) {
+    if (entry.size() > 1) {
+      maxVotes += entry.size() - 1;
+    }
+  }
+  return maxVotes;
+}
+
 bool collectVotes(int clientId, std::string &accumulatedText,
-                  Gamestate &gameState, VoteMap &voteScores,
+                  Gamestate &gameState,
+                  const std::vector<std::string> &categories,
+                  std::size_t maxVotes,
+                  VoteMap &voteScores,
                   std::mutex &voteMutex) {
   pollfd pollDescriptor{clientId, POLLIN, 0};
   bool receivingVotes = false;
+  std::size_t receivedVotes = 0;
+  std::set<std::pair<std::string, std::size_t>> submittedVotes;
 
   while (true) {
     std::chrono::steady_clock::time_point votingDeadline;
@@ -112,16 +133,25 @@ bool collectVotes(int clientId, std::string &accumulatedText,
     }
 
     if (receivingVotes) {
+      if (receivedVotes >= maxVotes) {
+        continue;
+      }
+
       std::string targetNick;
       std::size_t categoryIndex = 0;
       int delta = 0;
-      if (parseVoteLine(line, targetNick, categoryIndex, delta)) {
+      if (parseVoteLine(line, targetNick, categoryIndex, delta,
+                        categories.size())) {
+        if (!submittedVotes.emplace(targetNick, categoryIndex).second) {
+          continue;
+        }
         std::lock_guard<std::mutex> lock(voteMutex);
         auto &scores = voteScores[targetNick];
         if (scores.size() <= categoryIndex) {
           scores.resize(categoryIndex + 1, 0);
         }
         scores[categoryIndex] += delta;
+        ++receivedVotes;
       }
     }
   }

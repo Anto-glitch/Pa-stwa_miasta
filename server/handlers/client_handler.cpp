@@ -188,8 +188,14 @@ void handleClient(int clientId, vector<vector<string>> &messages,
 
 
   // funkcja sprawdza czy gracz rozłączył się przed wysłaniem informacji o końcu głowowania
+  size_t maxVotes;
+  {
+    lock_guard<mutex> lock(message_mutex);
+    maxVotes = calculateMaxVotesPerPlayer(messages);
+  }
   const bool votesOk = collectVotes(clientId, accumulated_text, gameState,
-                                    voteScores, vote_mutex);
+                                    categories, maxVotes, voteScores,
+                                    vote_mutex);
   if (!votesOk) {
     cout << "Gracz " << nickname << " rozlaczyl sie w trakcie glosowania."
          << endl;
