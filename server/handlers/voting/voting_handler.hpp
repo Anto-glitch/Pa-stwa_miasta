@@ -10,8 +10,15 @@
 
 using VoteMap = std::map<std::string, std::vector<int>>;
 
+struct RankingEntry {
+  std::string nickname;
+  int points;
+  double answerTime;
+};
+
 std::size_t calculateMaxVotesPerPlayer(
     const std::vector<std::vector<std::string>> &messages);
+
 
 bool collectVotes(int clientId, std::string &accumulatedText,
                   Gamestate &gameState,
@@ -20,7 +27,8 @@ bool collectVotes(int clientId, std::string &accumulatedText,
                   VoteMap &voteScores,
                   std::mutex &voteMutex);
 
-void calculateAndDisplayRanking(
+// Zwraca ranking posortowany malejaco po punktach (przy remisie: krotszy czas)
+std::vector<RankingEntry> calculateAndDisplayRanking(
     const std::vector<std::vector<std::string>> &messages,
     const VoteMap &voteScores, const std::vector<Player> &players,
     const std::vector<std::string> &categories);
