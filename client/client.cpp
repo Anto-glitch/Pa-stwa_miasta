@@ -56,7 +56,7 @@ int main() {
   screens[GameState::WAITING_ROOM] = std::make_unique<WaitingRoomScreen>();
   screens[GameState::GAME] = std::make_unique<GameScreen>(font);
   screens[GameState::ELECTION] = std::make_unique<ElectionScreen>(font);
-  screens[GameState::RESULTS] = std::make_unique<ResultsScreen>();
+  screens[GameState::RESULTS] = std::make_unique<ResultsScreen>(font);
 
   for (const auto &[state, screen] : screens) {
     if (!screen->isLoaded()) {
@@ -110,6 +110,8 @@ int main() {
         ctx.categories.clear();
         ctx.allAnswers.clear();
         ctx.answersReceived = false;
+        ctx.ranking.clear();
+        ctx.rankingReceived = false;
         currentState = GameState::GAME;
       } else if (serverMsg.rfind("CATEGORIES ", 0) == 0) {
         ctx.categories.clear();
@@ -148,6 +150,19 @@ int main() {
         std::cout << "Odebrano wszystkie odpowiedzi (" << ctx.allAnswers.size()
                   << " graczy):" << std::endl;
                   
+      } else if (serverMsg == "RANKING_START") {
+        ctx.ranking.clear();
+        ctx.rankingReceived = false;
+      } else if (serverMsg.rfind("RANK ", 0) == 0) {
+        // Punkty sa po ostatnim '|', wiec nick moze zawierac ten znak
+        const std::string entry = serverMsg.substr(5);
+        const std::size_t separator = entry.rfind('|');
+        if (separator != std::string::npos) {
+          ctx.ranking.push_back(
+              {entry.substr(0, separator), entry.substr(separator + 1)});
+        }
+      } else if (serverMsg == "RANKING_END") {
+        ctx.rankingReceived = true;
       } else if (serverMsg.rfind("LETTER ", 0) == 0 && serverMsg.size() == 8) {
         ctx.gameLetter = serverMsg.back();
       } else {
@@ -177,6 +192,8 @@ int main() {
               ctx.categories.clear();
               ctx.allAnswers.clear();
               ctx.answersReceived = false;
+              ctx.ranking.clear();
+              ctx.rankingReceived = false;
               ctx.gameLetter = '\0';
               ctx.currentPrompt.clear();
               ctx.timerStarted = false;

@@ -113,7 +113,7 @@ bool collectVotes(int clientId, std::string &accumulatedText,
   }
 }
 
-void calculateAndDisplayRanking(
+std::vector<RankingEntry> calculateAndDisplayRanking(
     const std::vector<std::vector<std::string>> &messages,
     const VoteMap &voteScores, const std::vector<Player> &players,
     const std::vector<std::string> &categories) {
@@ -197,12 +197,6 @@ void calculateAndDisplayRanking(
     }
   }
 
-  struct RankingEntry {
-    std::string nickname;
-    int points;
-    double answerTime;
-  };
-
   std::vector<RankingEntry> ranking;
   ranking.reserve(pointsByNick.size());
   for (const auto &[nick, pts] : pointsByNick) {
@@ -225,4 +219,6 @@ void calculateAndDisplayRanking(
               << std::endl;
   }
   std::cout << "===================================\n" << std::endl;
+
+  return ranking;
 }
