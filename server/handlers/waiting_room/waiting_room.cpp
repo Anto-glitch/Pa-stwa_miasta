@@ -24,9 +24,20 @@ bool markPlayerReady(int clientId, Gamestate &gameState) {
   return true;
 }
 
-bool isGameStarted(Gamestate &gameState) {
+// Sprawdza stan i zapisuje gracza do rundy pod jednym muteksem, aby serwer
+// zawsze wiedzial, na czyje odpowiedzi ma czekac
+bool joinRoundIfStarted(int clientId, Gamestate &gameState) {
   std::lock_guard<std::mutex> lock(gameState.m);
-  return gameState.roundState == RoundState::GAME;
+  if (gameState.roundState != RoundState::GAME) {
+    return false;
+  }
+  for (Player &player : gameState.players) {
+    if (player.socket_id == clientId) {
+      player.inRound = true;
+      break;
+    }
+  }
+  return true;
 }
 
 }
@@ -39,7 +50,7 @@ bool waitForGameStart(int clientId, std::string &accumulatedText,
   pollfd pollDescriptor{clientId, POLLIN, 0};
 
   //nałuchuje czy gra się nie rozpoczęła używając mutex'a
-  while (!isGameStarted(gameState)) {
+  while (!joinRoundIfStarted(clientId, gameState)) {
     pollDescriptor.revents = 0;
     if (poll(&pollDescriptor, 1, 100) < 0) {
       perror("Poll failed");

@@ -65,6 +65,9 @@ int main(void) {
   int lastPrintedGameSecond = -1;
   constexpr int GAME_TIMER_SECONDS = 30;
   constexpr int VOTING_TIMER_SECONDS = 30;
+  // Klient sam wysyla glosy po 30 s, wiec serwer czeka chwile dluzej, aby zdazyly
+  // dotrzec
+  constexpr int VOTING_GRACE_SECONDS = 2;
 
   while (true) {
 
@@ -212,9 +215,12 @@ int main(void) {
     }
     if (gameState.roundState == RoundState::VOTING &&
         !gameState.players.empty()) {
+      // Gracze, ktorzy dolaczyli juz po rundzie, czekaja na nastepna
       const bool allAnswersSubmitted = all_of(
           gameState.players.begin(), gameState.players.end(),
-          [](const Player &player) { return player.answersSubmitted; });
+          [](const Player &player) {
+            return player.answersSubmitted || !player.inRound;
+          });
 
       // 1. Rozeslanie odpowiedzi do wszystkich graczy (jednorazowo)
       if (!gameState.answersSent && allAnswersSubmitted) {
@@ -224,7 +230,7 @@ int main(void) {
         display_answers(messages);
 
         for (const Player &player : gameState.players) {
-          if (player.disconnected) {
+          if (player.disconnected || !player.inRound) {
             continue;
           }
           write_to_socket(player.socket_id, "ANSWERS_START\n");
@@ -245,7 +251,8 @@ int main(void) {
           write_to_socket(player.socket_id, "ANSWERS_END\n");
         }
         gameState.votingDeadline =
-            chrono::steady_clock::now() + chrono::seconds(VOTING_TIMER_SECONDS);
+            chrono::steady_clock::now() +
+            chrono::seconds(VOTING_TIMER_SECONDS + VOTING_GRACE_SECONDS);
         gameState.answersSent = true;
         cout << "Wyslano odpowiedzi do glosowania. Oczekiwanie na oceny graczy..."
              << endl;
