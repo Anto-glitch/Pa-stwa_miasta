@@ -1,10 +1,11 @@
 #include "voting_handler.hpp"
-
+#include <chrono>
 #include <algorithm>
 #include <cstdio>
 #include <iomanip>
 #include <iostream>
 #include <poll.h>
+#include <set>
 #include <sstream>
 
 #include "../io/read_line.hpp"
@@ -12,7 +13,8 @@
 namespace {
 
 bool parseVoteLine(const std::string &line, std::string &outNickname,
-                   std::size_t &outCategoryIndex, int &outDelta) {
+                   std::size_t &outCategoryIndex, int &outDelta,
+                   std::size_t categoryCount) {
   if (line.rfind("VOTE ", 0) != 0) {
     return false;
   }
@@ -35,6 +37,9 @@ bool parseVoteLine(const std::string &line, std::string &outNickname,
   try {
     const unsigned long parsedIndex = std::stoul(categoryPart);
     const int parsedDelta = std::stoi(deltaPart);
+    if (parsedIndex >= categoryCount) {
+      return false;
+    }
     outNickname = nickPart;
     outCategoryIndex = static_cast<std::size_t>(parsedIndex);
     outDelta = std::clamp(parsedDelta, -1, 1);
@@ -46,23 +51,51 @@ bool parseVoteLine(const std::string &line, std::string &outNickname,
 
 } // namespace
 
+std::size_t calculateMaxVotesPerPlayer(
+    const std::vector<std::vector<std::string>> &messages) {
+  std::size_t maxVotes = 0;
+  for (const auto &entry : messages) {
+    if (entry.size() > 1) {
+      maxVotes += entry.size() - 1;
+    }
+  }
+  return maxVotes;
+}
+
 bool collectVotes(int clientId, std::string &accumulatedText,
-                  Gamestate &gameState, VoteMap &voteScores,
+                  Gamestate &gameState,
+                  const std::vector<std::string> &categories,
+                  std::size_t maxVotes,
+                  VoteMap &voteScores,
                   std::mutex &voteMutex) {
   pollfd pollDescriptor{clientId, POLLIN, 0};
   bool receivingVotes = false;
+  std::size_t receivedVotes = 0;
+  std::set<std::pair<std::string, std::size_t>> submittedVotes;
 
   while (true) {
+    std::chrono::steady_clock::time_point votingDeadline;
     {
       std::lock_guard<std::mutex> lock(gameState.m);
       if (gameState.roundState != RoundState::VOTING) {
         return true;
       }
+      votingDeadline = gameState.votingDeadline;
+    }
+
+    if (std::chrono::steady_clock::now() >= votingDeadline) {
+      return true;
     }
 
     if (accumulatedText.find('\n') == std::string::npos) {
       pollDescriptor.revents = 0;
-      const int pollResult = poll(&pollDescriptor, 1, 100);
+      const auto remaining = std::chrono::duration_cast<std::chrono::milliseconds>(
+                                 votingDeadline - std::chrono::steady_clock::now())
+                                 .count();
+      const int pollTimeout = static_cast<int>(std::clamp(
+          remaining, std::chrono::milliseconds::rep{0},
+          std::chrono::milliseconds::rep{100}));
+      const int pollResult = poll(&pollDescriptor, 1, pollTimeout);
       if (pollResult < 0) {
         perror("Poll failed");
         return false;
@@ -93,21 +126,32 @@ bool collectVotes(int clientId, std::string &accumulatedText,
       receivingVotes = true;
       continue;
     }
+    
+
     if (line == "VOTES_END") {
       return true;
     }
 
     if (receivingVotes) {
+      if (receivedVotes >= maxVotes) {
+        continue;
+      }
+
       std::string targetNick;
       std::size_t categoryIndex = 0;
       int delta = 0;
-      if (parseVoteLine(line, targetNick, categoryIndex, delta)) {
+      if (parseVoteLine(line, targetNick, categoryIndex, delta,
+                        categories.size())) {
+        if (!submittedVotes.emplace(targetNick, categoryIndex).second) {
+          continue;
+        }
         std::lock_guard<std::mutex> lock(voteMutex);
         auto &scores = voteScores[targetNick];
         if (scores.size() <= categoryIndex) {
           scores.resize(categoryIndex + 1, 0);
         }
         scores[categoryIndex] += delta;
+        ++receivedVotes;
       }
     }
   }
@@ -122,6 +166,9 @@ std::vector<RankingEntry> calculateAndDisplayRanking(
   std::map<std::string, double> timeByNick;
 
   for (const Player &player : players) {
+    if (!player.answersSubmitted && !player.votesSubmitted) {
+      continue;
+    }
     pointsByNick[player.nickname] = 0;
     timeByNick[player.nickname] = player.answerTime;
   }
@@ -132,13 +179,13 @@ std::vector<RankingEntry> calculateAndDisplayRanking(
       continue;
     }
     const std::string &nick = entry[0];
+    if (pointsByNick.find(nick) == pointsByNick.end()) {
+      continue;
+    }
+
     std::vector<std::string> playerAnswers(entry.begin() + 1, entry.end());
     maxCategoryCount = std::max(maxCategoryCount, playerAnswers.size());
     answersByNick[nick] = std::move(playerAnswers);
-    if (pointsByNick.find(nick) == pointsByNick.end()) {
-      pointsByNick[nick] = 0;
-      timeByNick[nick] = 0.0;
-    }
   }
 
   std::cout << "\n===== PODSUMOWANIE OCEN I PUNKTOW =====" << std::endl;

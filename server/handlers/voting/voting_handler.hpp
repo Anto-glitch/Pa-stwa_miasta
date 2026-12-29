@@ -1,5 +1,6 @@
 #pragma once
 
+#include <cstddef>
 #include <map>
 #include <mutex>
 #include <string>
@@ -15,8 +16,15 @@ struct RankingEntry {
   double answerTime;
 };
 
+std::size_t calculateMaxVotesPerPlayer(
+    const std::vector<std::vector<std::string>> &messages);
+
+
 bool collectVotes(int clientId, std::string &accumulatedText,
-                  Gamestate &gameState, VoteMap &voteScores,
+                  Gamestate &gameState,
+                  const std::vector<std::string> &categories,
+                  std::size_t maxVotes,
+                  VoteMap &voteScores,
                   std::mutex &voteMutex);
 
 // Zwraca ranking posortowany malejaco po punktach (przy remisie: krotszy czas)

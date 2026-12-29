@@ -46,6 +46,9 @@ private:
       // sendResponse(socketId);
       setActive(false);
       return;
+    } else if (charTyped == 124) {
+      // ignore the '|' character
+      return;
     } else if (charTyped >= 32) {
       if (response.str().length() < static_cast<size_t>(CharacterLimit)) {
         response << static_cast<char>(charTyped);
